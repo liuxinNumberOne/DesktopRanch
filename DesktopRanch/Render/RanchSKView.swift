@@ -1,12 +1,15 @@
 import AppKit
 import SpriteKit
 
-/// 点击穿透的核心：只有命中"可交互节点"（宠物、UI 层）时才吃事件，
-/// 其余空白区域 hitTest 返回 nil，鼠标事件直接落到下层 App。
+/// SKView 由 Metal 渲染，透明像素并不能让窗口服务器把点击放行给下层 App，
+/// 真正的穿透靠 PanelController 切换 `ignoresMouseEvents`；这里只负责判定某点是否可交互。
 final class RanchSKView: SKView {
+    func isInteractive(at point: NSPoint) -> Bool {
+        guard let ranchScene = scene as? RanchScene else { return false }
+        return ranchScene.interactiveNode(at: convert(point, to: ranchScene)) != nil
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let ranchScene = scene as? RanchScene else { return nil }
-        let scenePoint = convert(point, to: ranchScene)
-        return ranchScene.interactiveNode(at: scenePoint) != nil ? self : nil
+        isInteractive(at: point) ? self : nil
     }
 }

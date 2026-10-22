@@ -1,7 +1,8 @@
 import SpriteKit
 
 final class RanchScene: SKScene {
-    private static let groundHeight: CGFloat = 26
+    private static let groundHeight: CGFloat = 3 * PixelScale.unit
+    private static let groundEdgeHeight: CGFloat = PixelScale.unit
 
     private var animal: AnimalNode!
     private var lastUpdateTime: TimeInterval = 0
@@ -23,10 +24,10 @@ final class RanchScene: SKScene {
         addChild(grass)
 
         let grassEdge = SKSpriteNode(color: NSColor(calibratedRed: 0.28, green: 0.53, blue: 0.24, alpha: 1),
-                                     size: CGSize(width: size.width, height: 5))
+                                     size: CGSize(width: size.width, height: Self.groundEdgeHeight))
         grassEdge.name = "ground"
         grassEdge.anchorPoint = .zero
-        grassEdge.position = CGPoint(x: 0, y: Self.groundHeight - 5)
+        grassEdge.position = CGPoint(x: 0, y: Self.groundHeight - Self.groundEdgeHeight)
         grassEdge.zPosition = -9
         addChild(grassEdge)
 
