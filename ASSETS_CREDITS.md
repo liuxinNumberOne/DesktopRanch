@@ -22,7 +22,7 @@
 | `Assets.xcassets/cat.spriteatlas/*` | 自绘像素猫（14×14 / 10×10） | DesktopRanch | 自有 | ✅ | 对齐 Tiny 描边风格 |
 | `Assets.xcassets/fox.spriteatlas/*` | 自绘像素狐（16×16 / 11×11） | DesktopRanch | 自有 | ✅ | 对齐 Tiny 描边风格 |
 | `Assets.xcassets/parrot.spriteatlas/*` | 自绘像素鹦鹉（12×12 / 9×9） | DesktopRanch | 自有 | ✅ | Tiny Farm 仅有鸡，颜色改为绿/红冠 |
-| `Assets.xcassets/alpaca.spriteatlas/*` | Kenney Tiny Farm tile_0120（绵羊）缩放适配 20/14 | Kenney | CC0 | ✅ | 暂用绵羊作羊驼替身，造型接近毛茸茸四足 |
+| `Assets.xcassets/alpaca.spriteatlas/*` | [LPC style farm animals](https://opengameart.org/content/lpc-style-farm-animals)（llama walk/eat 帧） | daneeklu (Daniel Eddeland) | CC-BY 3.0 | ✅ 需署名 | 128×128 源帧裁剪缩放到 20×20 / 14×14，10 色量化 |
 
 ## 授权速查
 
@@ -32,6 +32,10 @@
 - **AI 生成**：记录生成工具与提示词，修帧后视为自有素材。✅
 - **原作素材**：禁止。❌
 
+## CC-BY 署名
+
+- **LPC style farm animals** — 作者 daneeklu (Daniel Eddeland)，授权 CC-BY 3.0，来源：https://opengameart.org/content/lpc-style-farm-animals 。本项目的羊驼贴图由该包的 llama walk/eat 帧裁剪、缩放得到。
+
 ## 素材进度说明（2026-10-23）
 
-基础版 5 种动物、便便、四种食物、药品和三个菜单图标已接入；动物贴图为自绘，道具/菜单图标来自 Kenney Tiny Farm/Town/Dungeon（CC0）。羊驼仍暂用 Tiny Farm 绵羊替身；完整版史莱姆/僵尸/乌龟与其余装饰仍待补。
+基础版 5 种动物、便便、四种食物、药品和三个菜单图标已接入；动物贴图为自绘或 LPC llama（CC-BY 3.0，见上方署名），道具/菜单图标来自 Kenney Tiny Farm/Town/Dungeon（CC0）。完整版史莱姆/僵尸/乌龟与其余装饰仍待补。
