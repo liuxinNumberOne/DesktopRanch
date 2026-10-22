@@ -1,7 +1,7 @@
 import Foundation
 
 /// 游戏规则的唯一入口：状态只能经由 `apply` / `tick` 修改。
-/// GameCore 不自己取时间与随机数，两者都由调用方注入。
+/// GameCore 不自己取时间与随机数，两者都由调用方注入；具体规则按系统分在 `Systems/`。
 public final class GameEngine {
     public private(set) var config: GameConfig
     public private(set) var state: GameState
@@ -29,8 +29,12 @@ public final class GameEngine {
             return tapAnimal(animalID, now: now)
         case let .dropFood(itemID):
             return dropFood(itemID: itemID, now: now)
+        case let .useMedicine(animalID, itemID):
+            return CareSystem.useMedicine(config: config, state: &state, animalID: animalID, itemID: itemID)
         case let .pickUp(itemID):
             return pickUp(itemID: itemID)
+        case let .dragStep(animalID):
+            return ProductionSystem.dragStep(config: config, state: &state, animalID: animalID, now: now)
         }
     }
 
@@ -45,10 +49,11 @@ public final class GameEngine {
         state.lastTickAt = now
 
         var events: [GameEvent] = []
-        events += processFood(now: now)
-        events += updateGrowthAndFullness(dt: dt)
-        events += processProduction(dt: dt, now: now)
-        events += assignFoodIfNeeded(now: now)
+        events += FeedingSystem.eatDueFood(config: config, state: &state, now: now)
+        events += GrowthSystem.tick(config: config, state: &state, dt: dt)
+        events += CareSystem.tick(config: config, state: &state, dt: dt, now: now, random: random)
+        events += ProductionSystem.tick(config: config, state: &state, dt: dt, now: now)
+        events += FeedingSystem.assignUnassignedFood(config: config, state: &state, now: now)
         return events
     }
 
@@ -81,16 +86,15 @@ public final class GameEngine {
     }
 
     public func isAdult(_ animal: AnimalState) -> Bool {
-        guard let species = species(of: animal) else { return false }
-        return animal.grownSeconds >= species.growthSeconds
+        GrowthSystem.isAdult(config: config, animal: animal)
     }
 
     public func isSick(_ animal: AnimalState) -> Bool {
-        animal.health < config.health.sickBelow
+        CareSystem.isSick(config: config, animal: animal)
     }
 
     public func isProducing(_ animal: AnimalState) -> Bool {
-        animal.health >= config.health.stopBelow
+        ProductionSystem.isProducing(config: config, animal: animal)
     }
 
     public var availableAnimals: [GameConfig.Animal] {
@@ -109,35 +113,31 @@ public final class GameEngine {
     }
 
     public var nextSlotPrice: Int? {
-        guard state.unlockedSlots < config.maxSlots else { return nil }
-        let index = state.unlockedSlots - config.slots.initial
-        guard config.slots.upgradePrices.indices.contains(index) else { return nil }
-        return config.slots.upgradePrices[index]
+        SlotSystem.nextSlotPrice(config: config, state: state)
     }
 
     public func isItemUnlocked(_ item: GameConfig.Item) -> Bool {
-        state.adultsRaised >= item.unlockAdults
+        UnlockSystem.isItemUnlocked(item, state: state)
     }
 
     public func unlockedItemIDs(upTo adultsRaised: Int) -> [String] {
-        config.items.filter { $0.enabled && adultsRaised >= $0.unlockAdults }.map(\.id)
+        UnlockSystem.unlockedItemIDs(config: config, adultsRaised: adultsRaised)
     }
 
-    /// 钱袋容量 = 单次产币 × 存币次数 × 品质倍率（宠物/生病倍率不改变容量）
     public func bagCapacity(for animal: AnimalState) -> Int {
-        guard let species = species(of: animal),
-              let tier = config.tier(for: animal.quality) else { return 0 }
-        return Int((Double(species.coinAmount) * Double(species.bagPayouts) * tier.coinMultiplier).rounded())
+        ProductionSystem.bagCapacity(config: config, animal: animal)
     }
 
-    /// 单次基础产币（含幼崽/生病倍率，不含抚摸加成）
     public func coinPerPayout(for animal: AnimalState) -> Double {
-        guard let species = species(of: animal),
-              let tier = config.tier(for: animal.quality) else { return 0 }
-        var amount = Double(species.coinAmount) * tier.coinMultiplier
-        if !isAdult(animal) { amount *= config.coins.babyMultiplier }
-        if isSick(animal) { amount *= config.coins.sickMultiplier }
-        return amount
+        ProductionSystem.coinPerPayout(config: config, animal: animal)
+    }
+
+    /// 动物名下的便便数量（详情面板与调试用）
+    public func poopCount(for animalID: AnimalID) -> Int {
+        state.groundItems.reduce(0) { count, item in
+            if case let .poop(owner) = item.kind, owner == animalID { return count + 1 }
+            return count
+        }
     }
 
     // MARK: - 实现：购买 / 栏位 / 放归
@@ -164,15 +164,12 @@ public final class GameEngine {
         state.nextEntityID += 1
 
         let name = config.names[random.nextInt(in: 0..<config.names.count)]
-        let interval = species.poopIntervalSeconds
-        let poopCountdown = interval.lowerBound
-            + (interval.upperBound - interval.lowerBound) * random.nextDouble()
         let animal = AnimalState(id: id,
                                  speciesID: species.id,
                                  quality: quality,
                                  name: name,
                                  fullness: config.fullness.initial,
-                                 poopCountdown: poopCountdown)
+                                 poopCountdown: CareSystem.randomPoopInterval(species: species, random: random))
         state.animals.append(animal)
         return .success([.walletChanged, .animalAdded(id)])
     }
@@ -254,7 +251,7 @@ public final class GameEngine {
         guard state.wallet >= item.price else {
             return .failure(.notEnoughCoins(required: item.price, current: state.wallet))
         }
-        guard foodCount() < config.food.groundMax else {
+        guard FeedingSystem.foodCount(in: state) < config.food.groundMax else {
             return .failure(.foodGroundFull)
         }
 
@@ -266,7 +263,7 @@ public final class GameEngine {
                                             spawnedAt: now))
 
         var events: [GameEvent] = [.walletChanged, .groundItemSpawned(id)]
-        events += assignFoodIfNeeded(now: now)
+        events += FeedingSystem.assignUnassignedFood(config: config, state: &state, now: now)
         return .success(events)
     }
 
@@ -274,184 +271,19 @@ public final class GameEngine {
         guard let index = state.groundItems.firstIndex(where: { $0.id == itemID }) else {
             return .failure(.groundItemNotFound(itemID))
         }
-        guard case let .coin(value) = state.groundItems[index].kind else {
-            return .failure(.groundItemNotCollectable(itemID))
-        }
 
-        state.groundItems.remove(at: index)
-        state.wallet += value
-        state.lifetimeEarned += value
-        return .success([.walletChanged, .groundItemRemoved(itemID)])
-    }
-
-    // MARK: - 实现：tick 内部系统
-
-    private func updateGrowthAndFullness(dt: Double) -> [GameEvent] {
-        var events: [GameEvent] = []
-        let adultsBefore = state.adultsRaised
-
-        for index in state.animals.indices {
-            var animal = state.animals[index]
-            guard let species = config.animal(id: animal.speciesID) else { continue }
-
-            let wasAdult = animal.grownSeconds >= species.growthSeconds
-            if !wasAdult, animal.fullness > 0, animal.health >= config.health.sickBelow {
-                let multiplier = animal.fullness >= config.fullness.wellFedAtLeast
-                    ? config.fullness.wellFedGrowthMultiplier
-                    : 1
-                animal.grownSeconds = min(animal.grownSeconds + dt * multiplier, species.growthSeconds)
-                if animal.grownSeconds >= species.growthSeconds {
-                    events.append(.animalGrewUp(animal.id))
-                    state.adultsRaised += 1
-                }
-            }
-
-            animal.fullness = max(0, animal.fullness - config.fullness.decayPerSecond * dt)
-            state.animals[index] = animal
-        }
-
-        if state.adultsRaised > adultsBefore,
-           unlockedItemIDs(upTo: state.adultsRaised) != unlockedItemIDs(upTo: adultsBefore) {
-            events.append(.unlocksChanged)
-        }
-        return events
-    }
-
-    /// 食物到点就吃掉；吃到时间在分配时就定好，不等表现层回报（见 ARCHITECTURE 5.3）。
-    private func processFood(now: Date) -> [GameEvent] {
-        var events: [GameEvent] = []
-        var indicesToRemove: [Int] = []
-
-        for index in state.groundItems.indices {
-            guard case let .food(itemID, assignedTo, eatAt) = state.groundItems[index].kind,
-                  let animalID = assignedTo else { continue }
-            guard let eatAt, eatAt <= now else { continue }
-
-            guard let animalIndex = state.animals.firstIndex(where: { $0.id == animalID }),
-                  let item = config.item(id: itemID) else {
-                state.groundItems[index].kind = .food(itemID: itemID, assignedTo: nil, eatAt: nil)
-                continue
-            }
-
-            state.animals[animalIndex].fullness = min(100, state.animals[animalIndex].fullness + (item.fullness ?? 0))
-            events.append(.foodEaten(state.groundItems[index].id, by: animalID))
-            events.append(.animalStatusChanged(animalID))
-            indicesToRemove.append(index)
-        }
-
-        for index in indicesToRemove.sorted(by: >) {
-            let id = state.groundItems[index].id
+        switch state.groundItems[index].kind {
+        case let .coin(value):
             state.groundItems.remove(at: index)
-            events.append(.groundItemRemoved(id))
-        }
-        return events
-    }
-
-    /// 把没人要的食物分配给"饱腹最低、< seekFoodBelow 且尚未被分配"的动物。
-    private func assignFoodIfNeeded(now: Date) -> [GameEvent] {
-        var events: [GameEvent] = []
-        var assignedAnimals = Set<AnimalID>()
-        for item in state.groundItems {
-            if case let .food(_, assignedTo, _) = item.kind, let assignedTo {
-                assignedAnimals.insert(assignedTo)
-            }
-        }
-
-        for index in state.groundItems.indices {
-            guard case let .food(itemID, assignedTo, _) = state.groundItems[index].kind,
-                  assignedTo == nil else { continue }
-            guard let candidate = state.animals
-                .filter({ $0.fullness < config.fullness.seekFoodBelow && !assignedAnimals.contains($0.id) })
-                .min(by: { $0.fullness < $1.fullness }) else { break }
-
-            let eatAt = now.addingTimeInterval(config.food.eatDelaySeconds)
-            state.groundItems[index].kind = .food(itemID: itemID, assignedTo: candidate.id, eatAt: eatAt)
-            assignedAnimals.insert(candidate.id)
-            events.append(.foodAssigned(state.groundItems[index].id, to: candidate.id))
-        }
-        return events
-    }
-
-    private func processProduction(dt: Double, now: Date) -> [GameEvent] {
-        var events: [GameEvent] = []
-
-        for index in state.animals.indices {
-            var animal = state.animals[index]
-            guard let species = config.animal(id: animal.speciesID),
-                  isProducing(animal),
-                  species.coinEverySeconds > 0 else { continue }
-
-            animal.coinProgress += dt
-            let interval = species.coinEverySeconds
-            while animal.coinProgress >= interval {
-                animal.coinProgress -= interval
-
-                var amount = coinPerPayout(for: animal)
-                if let until = animal.petBuffUntil, now < until {
-                    amount *= config.coins.petMultiplier
-                }
-                amount += animal.coinRemainder
-                let payout = Int(amount.rounded(.down))
-                animal.coinRemainder = amount - Double(payout)
-                guard payout > 0 else { continue }
-
-                let space = max(0, bagCapacity(for: animal) - animal.storedCoins)
-                let toBag = min(payout, space)
-                animal.storedCoins += toBag
-                let overflow = payout - toBag
-                if overflow > 0 {
-                    events += spawnCoin(value: overflow, at: now)
-                }
-                events.append(.animalStatusChanged(animal.id))
-            }
-            state.animals[index] = animal
-        }
-        return events
-    }
-
-    /// 地面金币到上限时把最早一枚自动入账（不丢钱），再放新币。
-    private func spawnCoin(value: Int, at now: Date) -> [GameEvent] {
-        guard value > 0 else { return [] }
-        var events: [GameEvent] = []
-
-        if config.coins.groundMax <= 0 {
             state.wallet += value
             state.lifetimeEarned += value
-            return [.walletChanged]
-        }
+            return .success([.walletChanged, .groundItemRemoved(itemID)])
 
-        if coinCount() >= config.coins.groundMax,
-           let oldestIndex = state.groundItems.firstIndex(where: { item in
-               if case .coin = item.kind { return true }
-               return false
-           }),
-           case let .coin(oldValue) = state.groundItems[oldestIndex].kind {
-            let removedID = state.groundItems[oldestIndex].id
-            state.groundItems.remove(at: oldestIndex)
-            state.wallet += oldValue
-            state.lifetimeEarned += oldValue
-            events.append(.walletChanged)
-            events.append(.groundItemRemoved(removedID))
-        }
+        case .poop:
+            return CareSystem.cleanPoop(config: config, state: &state, itemID: itemID)
 
-        let id = GroundItemID(state.nextEntityID)
-        state.nextEntityID += 1
-        state.groundItems.append(GroundItem(id: id, kind: .coin(value: value), spawnedAt: now))
-        events.append(.groundItemSpawned(id))
-        return events
-    }
-
-    private func foodCount() -> Int {
-        state.groundItems.reduce(0) { count, item in
-            if case .food = item.kind { return count + 1 }
-            return count
-        }
-    }
-
-    private func coinCount() -> Int {
-        state.groundItems.reduce(0) { count, item in
-            if case .coin = item.kind { return count + 1 }
-            return count
+        case .food:
+            return .failure(.groundItemNotCollectable(itemID))
         }
     }
 

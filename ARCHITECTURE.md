@@ -35,7 +35,7 @@
 | A10 | **数值类型**：金币 `Int`（64 位）；产出按 `Double` 累积器计算，落地时取整，余数留存 | 倍率（1.3/1.7/抚摸 +10%）必然产生小数，累积器避免长期取整损失 | 📐 M1 |
 | A11 | **随机数可注入**：GameCore 只用 `RandomSource` 协议，生产用系统随机，测试用固定种子 | 繁育概率、便便间隔可确定性测试 | 📐 M1 |
 | A12 | **全部数值集中在单个 `balance.json5`，它是数值的唯一来源**；App 读取为 `Data`（外部覆盖文件优先，见 11.2）后交给 GameCore 解码 + 校验；校验失败报出具体字段并沿用上一份有效配置（内置配置都无效时启动即报错） | 方便手改、改一处即生效；GameCore 不碰 Bundle 与文件系统 | ✅ 文件已建 / 📐 加载 M1 |
-| A13 | **屏幕适配分阶段**：M1 仅主屏底部 + 监听屏幕参数变化重排；多屏选择、贴任意边缘放 M3 | 控制范围；但重排在 M0.5 就要做，否则外接显示器即错位 | 📐 M0.5 / M3 |
+| A13 | **屏幕适配**：默认放扩展屏（任一非主屏）底部，无扩展屏回退主屏；监听屏幕参数变化即时重排；手动选择屏幕、贴任意边缘放 M3 | 外接屏通常是玩家主工作区，牧场默认不占主屏；但重排在 M0.5 就要做，否则外接显示器即错位 | ✅ M1 / 📐 M3 |
 
 ## 三、分层与依赖方向
 
@@ -293,7 +293,7 @@ public enum GameEvent {
 ## 八、窗口与系统集成
 
 - `RanchPanel`：`.borderless + .nonactivatingPanel`、`.statusBar` 层级、`canJoinAllSpaces + fullScreenAuxiliary + stationary`。✅
-- 屏幕：默认用 `NSScreen.screens.first`（带菜单栏的主屏），**不用 `NSScreen.main`**——后者是"当前焦点窗口所在屏幕"，外接显示器时牧场会乱跳（M0 隐患已修）。已监听 `NSApplication.didChangeScreenParametersNotification` 重算 frame，场景 `didChangeSize` 中重排地面与动物活动范围；刘海屏不受影响（牧场在底部）。Dock 自动隐藏时 `visibleFrame` 会变化，同样走重排。
+- 屏幕：`ScreenLayout.targetScreen` 默认取**扩展屏**（`NSScreen.screens` 中除主屏外的第一块），没有扩展屏时回退 `screens.first`（带菜单栏的主屏）；**不用 `NSScreen.main`**——后者是"当前焦点窗口所在屏幕"，切换 App 时牧场会乱跳（M0 隐患已修）。已监听 `NSApplication.didChangeScreenParametersNotification` 重算 frame（插拔显示器即时换屏），场景 `didChangeSize` 中重排地面与动物活动范围；刘海屏不受影响（牧场在底部）。Dock 自动隐藏时 `visibleFrame` 会变化，同样走重排。
 - 置顶开关（设置面板）：关闭时牧场层级降为 `.normal`，可被其他窗口盖住（原作同款"Pin Window"）。
 - 浮动面板（商店/牧场/设置）：同为非激活 NSPanel，层级与牧场一致，出现在牧场条上方；关闭方式为关闭按钮、Esc、点击面板外（本地事件监听）。因不激活 App，**面板内不放需要键盘输入的控件**；如未来必须输入（如给动物起名）再评估临时激活。
 - 开机自启（M4）：macOS 12 无 `SMAppService`，用 `SMLoginItemSetEnabled` + 内嵌 helper 成本过高，**优先方案是在设置里引导用户手动加入"登录项"**，自用场景足够。
@@ -333,7 +333,7 @@ xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch test   # 单元�
 | M0.5 工程基建 ✅ | 补 `.gitignore`；新增 GameCore framework 与 GameCoreTests target 并加入共享 scheme；穿透判定改为按名称/协议；隐藏/遮挡时暂停渲染；屏幕参数变化重排 | `build` 与 `test` 均通过；隐藏牧场后 CPU 0.0%；多屏/Dock 重排待肉眼确认 |
 | M1 核心循环 ✅ | GameCore 模型/引擎/饱腹投喂/成长/钱袋产币/栏位/离线结算/存档；Data JSON（兔子、小猫、狐狸）；小屋 HUD、输入模式、WorldPresenter、动物行为；商店/牧场/欢迎回来面板；调试菜单 | GDD M1 验收通过（用户实机确认）+ 63 个单测 + 重启不丢档 |
 | M2 照料与互动 + 素材（= 基础版 v1.0） | 便便/健康/药品、拖拽掉币、中键跟随、路灯收起、设置面板基础项；鹦鹉/羊驼；SpriteCatalog + 正式素材 | GDD M2 验收 |
-| M3 扩展 | 繁育、设施、装饰；ScreenLayout 支持多屏与贴边/长度调节 | GDD M3 验收 |
+| M3 扩展 | 繁育、设施、装饰；ScreenLayout 支持手动选屏与贴边/长度调节 | GDD M3 验收 |
 | M4 打磨与打包 | 音效、设置面板（UserDefaults）、登录项引导、Universal Release 打包脚本 | 在一台 Intel/macOS 12 机器上实测可运行 |
 
 ## 十一、数据模型与配置 Schema

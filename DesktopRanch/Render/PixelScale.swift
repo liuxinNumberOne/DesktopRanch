@@ -10,7 +10,29 @@ enum PixelScale {
         return texture
     }
 
+    /// 纹理缓存：同色同尺寸的占位块共用一张纹理，SpriteKit 才能合批；
+    /// 否则每枚金币/便便各占一个纹理，屏上几十个节点就是几十次 draw call。
+    private static var textureCache: [String: SKTexture] = [:]
+
     static func placeholderTexture(color: NSColor, pixelSize: Int) -> SKTexture {
+        let key = textureKey(color: color, pixelSize: pixelSize)
+        if let cached = textureCache[key] { return cached }
+        let texture = makePlaceholderTexture(color: color, pixelSize: pixelSize)
+        textureCache[key] = texture
+        return texture
+    }
+
+    private static func textureKey(color: NSColor, pixelSize: Int) -> String {
+        let rgb = color.usingColorSpace(.sRGB) ?? color
+        return String(format: "%d-%d-%d-%d-%d",
+                      Int(rgb.redComponent * 255),
+                      Int(rgb.greenComponent * 255),
+                      Int(rgb.blueComponent * 255),
+                      Int(rgb.alphaComponent * 255),
+                      pixelSize)
+    }
+
+    private static func makePlaceholderTexture(color: NSColor, pixelSize: Int) -> SKTexture {
         let size = NSSize(width: CGFloat(pixelSize), height: CGFloat(pixelSize))
         let image = NSImage(size: size)
         image.lockFocus()

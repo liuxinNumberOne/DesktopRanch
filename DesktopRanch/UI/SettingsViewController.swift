@@ -1,35 +1,138 @@
 import AppKit
+import GameCore
 
-/// M1 设置占位面板（ARCHITECTURE 7.2：设置基础项属于 M2）。
-/// 明确不放半成品开关，避免玩家以为功能已生效。
+/// 设置面板基础项（ARCHITECTURE 7.2 / M2）：置顶、牧场高度、显示屏幕、重置存档。
+/// 面板是非激活窗口，只放点击类控件，不放需要键盘输入的内容。
 final class SettingsViewController: PanelContentViewController {
+    private let pinnedCheckbox = NSButton(checkboxWithTitle: "牧场始终置顶", target: nil, action: nil)
+    private let heightControl = NSSegmentedControl(labels: ["小", "中", "大"],
+                                                   trackingMode: .selectOne,
+                                                   target: nil,
+                                                   action: nil)
+    private let screenPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let resetButton = ActionButton(title: "重置存档")
+    private let statusLabel = NSTextField(labelWithString: "")
+    private var isAwaitingResetConfirm = false
+
+    private static let heightOptions: [CGFloat] = [100, 120, 150]
+
     override func loadView() {
         let root = NSView()
         root.wantsLayer = true
 
-        let titleLabel = UIBuild.label("设置将在后续版本提供",
-                                       font: .systemFont(ofSize: 14, weight: .semibold),
-                                       color: UIStyle.primaryText,
-                                       alignment: .center)
-        let detailLabel = UIBuild.label("置顶开关、牧场高度、屏幕选择等选项会在后续版本加入。",
-                                        font: .systemFont(ofSize: 10.5),
-                                        color: UIStyle.secondaryText,
-                                        alignment: .center)
+        pinnedCheckbox.font = .systemFont(ofSize: 11.5)
+        pinnedCheckbox.contentTintColor = UIStyle.primaryText
 
-        let stack = NSStackView(views: [titleLabel, detailLabel])
-        stack.orientation = .vertical
-        stack.alignment = .centerX
-        stack.spacing = 8
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(stack)
+        heightControl.segmentStyle = .rounded
+        heightControl.selectedSegment = 1
 
+        screenPopup.font = .systemFont(ofSize: 11.5)
+
+        pinnedCheckbox.target = self
+        pinnedCheckbox.action = #selector(pinnedChanged)
+        heightControl.target = self
+        heightControl.action = #selector(heightChanged)
+        screenPopup.target = self
+        screenPopup.action = #selector(screenChanged)
+        resetButton.handler = { [weak self] in self?.handleResetTapped() }
+        statusLabel.font = .systemFont(ofSize: 10.5)
+        statusLabel.textColor = UIStyle.secondaryText
+        statusLabel.lineBreakMode = .byTruncatingTail
+
+        let grid = NSGridView(views: [
+            [makeTitleLabel("置顶"), pinnedCheckbox],
+            [makeTitleLabel("牧场高度"), heightControl],
+            [makeTitleLabel("显示屏幕"), screenPopup],
+            [makeTitleLabel("重置存档"), resetButton],
+        ])
+        grid.rowSpacing = 10
+        grid.columnSpacing = 10
+        grid.rowAlignment = .firstBaseline
+        grid.column(at: 0).xPlacement = .trailing
+        grid.column(at: 1).xPlacement = .leading
+        grid.translatesAutoresizingMaskIntoConstraints = false
+
+        let container = FlippedView()
+        container.addSubview(grid)
+        container.addSubview(statusLabel)
+        statusLabel.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: root.centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: root.centerYAnchor),
-            stack.leadingAnchor.constraint(greaterThanOrEqualTo: root.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -16),
+            grid.topAnchor.constraint(equalTo: container.topAnchor, constant: 8),
+            grid.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 4),
+            grid.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -4),
+
+            statusLabel.topAnchor.constraint(equalTo: grid.bottomAnchor, constant: 12),
+            statusLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 4),
+            statusLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -4),
+            statusLabel.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -4),
         ])
 
-        view = root
+        view = UIBuild.scrollPage(document: container)
+        refresh()
+    }
+
+    override func refresh() {
+        let settings = session.windowSettings
+
+        pinnedCheckbox.state = settings.isPinned ? .on : .off
+        heightControl.selectedSegment = Self.heightOptions.firstIndex(of: settings.stripHeight) ?? 1
+
+        screenPopup.removeAllItems()
+        screenPopup.addItem(withTitle: "自动（优先扩展屏）")
+        for screen in NSScreen.screens {
+            screenPopup.addItem(withTitle: screen.localizedName)
+        }
+        if let index = settings.manualScreenIndex, index >= 0, index < NSScreen.screens.count {
+            screenPopup.selectItem(at: index + 1)
+        } else {
+            screenPopup.selectItem(at: 0)
+        }
+
+        resetButton.title = isAwaitingResetConfirm ? "再点一次确认重置" : "重置存档"
+    }
+
+    // MARK: - 控件事件
+
+    @objc private func pinnedChanged() {
+        session.updateWindowSettings { $0.isPinned = pinnedCheckbox.state == .on }
+    }
+
+    @objc private func heightChanged() {
+        let index = heightControl.selectedSegment
+        guard Self.heightOptions.indices.contains(index) else { return }
+        session.updateWindowSettings { $0.stripHeight = Self.heightOptions[index] }
+    }
+
+    @objc private func screenChanged() {
+        let selection = screenPopup.indexOfSelectedItem
+        session.updateWindowSettings {
+            $0.manualScreenIndex = selection <= 0 ? nil : selection - 1
+        }
+    }
+
+    private func handleResetTapped() {
+        guard isAwaitingResetConfirm else {
+            isAwaitingResetConfirm = true
+            showStatus("重置会清空金币、动物与栏位且无法恢复，再点一次确认。", isError: true)
+            refresh()
+            return
+        }
+        isAwaitingResetConfirm = false
+        session.resetGame()
+        showStatus("已重置存档，重新开始。", isError: false)
+        refresh()
+    }
+
+    private func showStatus(_ text: String, isError: Bool) {
+        statusLabel.stringValue = text
+        statusLabel.textColor = isError ? UIStyle.errorText : UIStyle.successText
+    }
+
+    // MARK: - 布局小工具
+
+    private func makeTitleLabel(_ text: String) -> NSTextField {
+        let label = UIBuild.label(text, font: .systemFont(ofSize: 11.5, weight: .medium))
+        label.setContentHuggingPriority(.required, for: .horizontal)
+        return label
     }
 }

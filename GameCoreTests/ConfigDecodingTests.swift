@@ -12,7 +12,7 @@ final class ConfigDecodingTests: XCTestCase {
         XCTAssertEqual(config.slots.initial, 4)
         XCTAssertEqual(config.maxSlots, 12)
         XCTAssertEqual(config.animals.count, 8)
-        XCTAssertEqual(config.enabledAnimals.map(\.id), ["rabbit", "cat", "fox"])
+        XCTAssertEqual(config.enabledAnimals.map(\.id), ["rabbit", "cat", "fox", "parrot", "alpaca"])
 
         let rabbit = try XCTUnwrap(config.animal(id: "rabbit"))
         XCTAssertEqual(rabbit.growthSeconds, 600, accuracy: 0.0001)

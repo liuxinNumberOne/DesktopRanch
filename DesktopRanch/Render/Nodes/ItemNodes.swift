@@ -1,7 +1,12 @@
 import SpriteKit
 import GameCore
 
-final class CoinNode: SKSpriteNode {
+/// 地面可点物品的统一身份：Render 只按这个协议取 id，不关心具体是金币还是便便。
+protocol GroundItemNode: AnyObject {
+    var itemID: GroundItemID { get }
+}
+
+final class CoinNode: SKSpriteNode, GroundItemNode {
     let itemID: GroundItemID
     let value: Int
 
@@ -12,6 +17,23 @@ final class CoinNode: SKSpriteNode {
         super.init(texture: texture, color: .clear, size: CGSize(width: size, height: size))
         name = "pickup"
         zPosition = 15
+    }
+
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
+final class PoopNode: SKSpriteNode, GroundItemNode {
+    let itemID: GroundItemID
+
+    init(itemID: GroundItemID, size: CGFloat = 3 * PixelScale.unit) {
+        self.itemID = itemID
+        let texture = PixelScale.placeholderTexture(color: NSColor(calibratedRed: 0.42, green: 0.29, blue: 0.16, alpha: 1),
+                                                    pixelSize: Int(size / PixelScale.unit))
+        super.init(texture: texture, color: .clear, size: CGSize(width: size, height: size))
+        name = "pickup"
+        zPosition = 5
     }
 
     required init?(coder aDecoder: NSCoder) {

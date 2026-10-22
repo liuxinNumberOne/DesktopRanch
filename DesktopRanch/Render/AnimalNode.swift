@@ -19,6 +19,8 @@ final class AnimalNode: SKSpriteNode {
     private var groundY: CGFloat = 0
     private var bounds: CGRect = .zero
     private var bubble: BubbleNode?
+    /// 拖拽/跟随期间由玩家接管位置，行为状态机暂停
+    private(set) var isBeingManaged = false
 
     init(animal: AnimalState, species: GameConfig.Animal, isAdult: Bool, startPosition: CGPoint) {
         self.animalID = animal.id
@@ -79,8 +81,54 @@ final class AnimalNode: SKSpriteNode {
 
     /// 每帧轻量推进行为计时；移动本身由 SKAction 驱动
     func tick(dt: TimeInterval) {
+        guard !isBeingManaged else { return }
         if case .eating = behavior { return }
         advanceIdle(dt: dt)
+    }
+
+    // MARK: - 拖拽与跟随（玩家接管位置）
+
+    func beginDrag() {
+        removeAction(forKey: "move")
+        removeAction(forKey: "jump")
+        isBeingManaged = true
+        behavior = .idle(TimeInterval.random(in: 2...5))
+        bubble?.removeFromParent()
+        bubble = nil
+        position = CGPoint(x: position.x, y: groundY + size.height / 2 + 6)
+    }
+
+    func drag(toX x: CGFloat) {
+        position = CGPoint(x: x, y: groundY + size.height / 2 + 6)
+    }
+
+    func endDrag() {
+        isBeingManaged = false
+        let ground = groundY + size.height / 2
+        position.y = ground
+        let bounce = SKAction.sequence([
+            .moveBy(x: 0, y: 3, duration: 0.06),
+            .moveBy(x: 0, y: -3, duration: 0.1),
+        ])
+        run(bounce, withKey: "landing")
+    }
+
+    func follow(toX x: CGFloat, dt: TimeInterval) {
+        isBeingManaged = true
+        removeAction(forKey: "move")
+        let maxSpeed = Self.speed(for: species.movement) * 2.5
+        let dx = x - position.x
+        guard abs(dx) > 0.5 else { return }
+        let step = min(abs(dx), maxSpeed * CGFloat(dt))
+        position.x += dx > 0 ? step : -step
+        facing = dx > 0 ? 1 : -1
+        xScale = facing
+    }
+
+    func endFollow() {
+        guard isBeingManaged else { return }
+        isBeingManaged = false
+        behavior = .idle(TimeInterval.random(in: 2...5))
     }
 
     func reactToTap() {

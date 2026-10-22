@@ -18,6 +18,8 @@ final class SaveStore {
     init(directory: URL? = nil) {
         if let directory {
             self.directory = directory
+        } else if let override = Self.debugDirectoryOverride() {
+            self.directory = override
         } else {
             let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? URL(fileURLWithPath: NSTemporaryDirectory())
@@ -76,11 +78,28 @@ final class SaveStore {
         queue.sync {}
     }
 
+    /// 重置存档：旧档改名留底（save.reset-<时间戳>.json），避免误操作后无法找回
     func reset() {
         queue.sync {
-            try? FileManager.default.removeItem(at: saveURL)
-            try? FileManager.default.removeItem(at: backupURL)
+            let fileManager = FileManager.default
+            if fileManager.fileExists(atPath: saveURL.path) {
+                let stamp = Int(Date().timeIntervalSince1970)
+                let archived = directory.appendingPathComponent("save.reset-\(stamp).json")
+                try? fileManager.moveItem(at: saveURL, to: archived)
+                Self.logger.info("旧存档已归档为 \(archived.lastPathComponent, privacy: .public)")
+            }
+            try? fileManager.removeItem(at: backupURL)
         }
+    }
+
+    /// DEBUG 专用：用 DESKTOPRANCH_SAVE_DIR 指定存档目录，便于隔离测试不碰真实存档
+    private static func debugDirectoryOverride() -> URL? {
+        #if DEBUG
+        if let path = ProcessInfo.processInfo.environment["DESKTOPRANCH_SAVE_DIR"], !path.isEmpty {
+            return URL(fileURLWithPath: path, isDirectory: true)
+        }
+        #endif
+        return nil
     }
 
     private func quarantinePrimarySave() {

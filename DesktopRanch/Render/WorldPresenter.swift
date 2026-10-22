@@ -30,12 +30,17 @@ final class WorldPresenter {
         }
     }
 
+    func animalNode(for id: AnimalID) -> AnimalNode? {
+        animalNodes[id]
+    }
+
     func itemPosition(for id: GroundItemID) -> CGPoint? {
         itemNodes[id]?.position
     }
 
-    func pickupItemID(at point: CGPoint) -> GroundItemID? {
-        guard let scene else { return nil }
+    /// 只有金币走"划过即拾取"；便便需要点击清理（GDD 3.5），不在悬停时触发。
+    func hoverCoinItemID(at point: CGPoint) -> GroundItemID? {
+        guard let scene, !scene.isCollapsed else { return nil }
         for node in scene.nodes(at: point) {
             if let coin = node as? CoinNode {
                 return coin.itemID
@@ -80,7 +85,7 @@ final class WorldPresenter {
                 node = AnimalNode(animal: animal, species: species, isAdult: adult, startPosition: startPosition)
                 node.layout(groundY: groundY, bounds: bounds)
                 animalNodes[animal.id] = node
-                scene.addChild(node)
+                scene.worldRoot.addChild(node)
             }
 
             let bubble = bubbleText(for: animal)
@@ -103,7 +108,7 @@ final class WorldPresenter {
         for item in state.groundItems where itemNodes[item.id] == nil {
             let node = makeNode(for: item, bounds: bounds, groundY: groundY)
             itemNodes[item.id] = node
-            scene.addChild(node)
+            scene.worldRoot.addChild(node)
         }
     }
 
@@ -129,11 +134,10 @@ final class WorldPresenter {
             return food
 
         case .poop:
-            let node = SKSpriteNode(color: .brown, size: CGSize(width: 9, height: 9))
-            node.name = "pickup"
-            node.zPosition = 5
-            node.position = CGPoint(x: CGFloat.random(in: bounds.minX...max(bounds.maxX, bounds.minX + 1)), y: groundY + 5)
-            return node
+            let poop = PoopNode(itemID: item.id)
+            poop.position = CGPoint(x: CGFloat.random(in: bounds.minX...max(bounds.maxX, bounds.minX + 1)).rounded(),
+                                    y: (groundY + 5).rounded())
+            return poop
         }
     }
 

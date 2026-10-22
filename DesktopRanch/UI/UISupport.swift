@@ -34,6 +34,11 @@ class PanelContentViewController: NSViewController {
     func refresh() {}
 }
 
+/// 翻转坐标系容器：滚动内容不足一屏时贴顶显示，而不是被 NSClipView 沉到底部
+final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
+}
+
 enum UIBuild {
     static func label(_ text: String = "",
                       font: NSFont = .systemFont(ofSize: 11),
@@ -71,6 +76,7 @@ enum UIBuild {
             document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
             document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor, constant: -2),
+            document.heightAnchor.constraint(greaterThanOrEqualTo: scroll.contentView.heightAnchor),
         ])
         return scroll
     }

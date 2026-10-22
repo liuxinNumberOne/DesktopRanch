@@ -1,13 +1,18 @@
 import Foundation
 
 public enum GameCommand: Equatable {
+    // 商店与栏位
     case buyAnimal(speciesID: String, quality: Quality)
     case release(AnimalID)
     case buySlot
     case setQuickFood(itemID: String)
-    case tapAnimal(AnimalID)
-    case dropFood(itemID: String)
-    case pickUp(GroundItemID)
+
+    // 牧场交互（GDD 3.3~3.5）
+    case tapAnimal(AnimalID)                  // 收取钱袋 + 抚摸
+    case dropFood(itemID: String)             // 投喂模式下点击牧场，扣钱并生成地面食物
+    case useMedicine(animalID: AnimalID, itemID: String)
+    case pickUp(GroundItemID)                 // 金币划过拾取 / 便便点击清理
+    case dragStep(AnimalID)                   // 拖拽期间每 0.5s 一次，从钱袋掉币
 }
 
 public enum GameEvent: Equatable {
@@ -15,7 +20,7 @@ public enum GameEvent: Equatable {
     case animalAdded(AnimalID)
     case animalRemoved(AnimalID)
     case animalGrewUp(AnimalID)
-    case animalStatusChanged(AnimalID)
+    case animalStatusChanged(AnimalID)        // 饱腹/健康/生病/钱袋/抚摸加成变化
     case animalPetted(AnimalID)
     case groundItemSpawned(GroundItemID)
     case groundItemRemoved(GroundItemID)
@@ -35,6 +40,7 @@ public enum GameError: Error, Equatable, CustomStringConvertible {
     case unknownItem(String)
     case itemNotUnlocked(String)
     case itemNotFood(String)
+    case itemNotMedicine(String)
     case groundItemNotFound(GroundItemID)
     case groundItemNotCollectable(GroundItemID)
     case foodGroundFull
@@ -59,6 +65,8 @@ public enum GameError: Error, Equatable, CustomStringConvertible {
             return "物品 \(itemID) 尚未解锁"
         case let .itemNotFood(itemID):
             return "物品 \(itemID) 不是食物"
+        case let .itemNotMedicine(itemID):
+            return "物品 \(itemID) 不是药品"
         case let .groundItemNotFound(id):
             return "找不到地面物品 \(id)"
         case let .groundItemNotCollectable(id):

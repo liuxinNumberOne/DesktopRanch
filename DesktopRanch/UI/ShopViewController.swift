@@ -123,10 +123,10 @@ final class ShopViewController: PanelContentViewController {
     private func makeItemPage() -> NSView {
         let stack = UIBuild.verticalStack()
         var rows: [ShopItemRowView] = []
-        // 只列配置里启用的物品；药品/苹果等未启用条目属于后续里程碑，避免出现半成品入口。
+        // 只列配置里启用的物品；苹果/蜂蜜蛋糕等未启用条目属于后续里程碑，避免出现半成品入口。
         for item in session.config.items where item.enabled {
             let row = ShopItemRowView(item: item) { [weak self] item in
-                self?.assignQuickFood(item: item)
+                self?.handleItemButton(item: item)
             }
             rows.append(row)
             stack.addArrangedSubview(row)
@@ -229,6 +229,17 @@ final class ShopViewController: PanelContentViewController {
             setStatus(error.description, isError: true)
         }
         refresh()
+    }
+
+    private func handleItemButton(item: GameConfig.Item) {
+        switch item.kind {
+        case .food:
+            assignQuickFood(item: item)
+        case .medicine:
+            session.onEnterItemMode?(item.id)
+        case .breeding:
+            setStatus("繁育消耗品将在牧场面板中使用", isError: false)
+        }
     }
 
     private func assignQuickFood(item: GameConfig.Item) {
@@ -393,7 +404,7 @@ private final class ShopItemRowView: NSView {
             quickButton.isEnabled = !isQuick
         case .medicine:
             quickButton.title = "在牧场使用"
-            quickButton.isEnabled = false
+            quickButton.isEnabled = session.state.wallet >= item.price
         case .breeding:
             quickButton.title = "暂未开放"
             quickButton.isEnabled = false

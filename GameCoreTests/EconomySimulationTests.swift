@@ -75,9 +75,14 @@ final class EconomySimulationTests: XCTestCase {
                 _ = engine.apply(.tapAnimal(animalID), now: now)
             }
         }
+        // 照料成本：机器人顺手清便便（金币与便便都点掉）
         for itemID in engine.state.groundItems.map(\.id) {
-            if case .coin = engine.state.groundItems.first(where: { $0.id == itemID })?.kind {
+            guard let item = engine.state.groundItems.first(where: { $0.id == itemID }) else { continue }
+            switch item.kind {
+            case .coin, .poop:
                 _ = engine.apply(.pickUp(itemID), now: now)
+            case .food:
+                continue
             }
         }
     }

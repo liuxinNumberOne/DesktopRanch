@@ -38,6 +38,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 session?.saveNow()
                 floating?.close()
             }
+            session.onWindowSettingsChanged = { [weak controller] settings in
+                controller?.apply(settings: settings)
+            }
+            controller.apply(settings: session.windowSettings)
+
+            // 商店里点"在牧场使用"：先关面板再进模式，否则面板挡住牧场
+            session.onEnterItemMode = { [weak panel = controller, weak floating] itemID in
+                floating?.close()
+                panel?.enterItemMode(itemID: itemID)
+            }
             controller.show()
             panelController = controller
             statusItemController = StatusItemController(panelController: controller, session: session)

@@ -3,16 +3,20 @@ import GameCore
 
 protocol RanchSceneDelegate: AnyObject {
     func ranchScene(_ scene: RanchScene, requestedUI request: GameUIRequest)
-    func ranchScene(_ scene: RanchScene, requestedFeedingWith itemID: String)
+    func ranchScene(_ scene: RanchScene, requestedItemModeWith itemID: String)
     func ranchScene(_ scene: RanchScene, didDropFood itemID: String, at point: CGPoint)
-    func ranchSceneRequestedExitFeeding(_ scene: RanchScene)
+    func ranchScene(_ scene: RanchScene, didUseMedicine itemID: String, on animalID: AnimalID)
+    func ranchSceneRequestedExitItemMode(_ scene: RanchScene)
+    func ranchSceneRequestedToggleCollapse(_ scene: RanchScene)
     func ranchScene(_ scene: RanchScene, showToast message: String)
 }
 
 final class RanchScene: SKScene {
+    /// 投喂与用药共用"整条接管"的输入模式，区别只在左键落点做什么。
     enum InputMode {
         case normal
         case feeding(itemID: String)
+        case medicine(itemID: String)
     }
 
     private static let groundColor = NSColor(calibratedRed: 0.36, green: 0.65, blue: 0.32, alpha: 1)
@@ -21,22 +25,32 @@ final class RanchScene: SKScene {
     weak var ranchDelegate: RanchSceneDelegate?
     private(set) var inputMode: InputMode = .normal
     private(set) var house: HouseNode?
+    /// 收起态：窗口缩到路灯大小，只保留路灯
+    private(set) var isCollapsed = false
+    /// 地面、动物、地面物品都挂这里，收起时一次性隐藏
+    let worldRoot = SKNode()
 
     private let session: GameSession
     private let presenter: WorldPresenter
+    private let dragController = DragController()
+    private let followController = FollowController()
+    private var lampNode: LampNode?
     private var groundNode: SKSpriteNode!
     private var groundEdgeNode: SKSpriteNode!
     private var lastUpdateTime: TimeInterval = 0
     private var lastSyncedRevision: UInt64 = .max
 
     var wantsFullMouseCapture: Bool {
-        if case .feeding = inputMode { return true }
-        return false
+        if case .normal = inputMode { return false }
+        return true
     }
 
-    var feedingItemID: String? {
-        if case let .feeding(itemID) = inputMode { return itemID }
-        return nil
+    var activeItemID: String? {
+        switch inputMode {
+        case .normal: return nil
+        case let .feeding(itemID): return itemID
+        case let .medicine(itemID): return itemID
+        }
     }
 
     init(size: CGSize, session: GameSession) {
@@ -56,17 +70,23 @@ final class RanchScene: SKScene {
         backgroundColor = .clear
         anchorPoint = .zero
 
+        addChild(worldRoot)
+
         groundNode = SKSpriteNode(color: Self.groundColor, size: .zero)
         groundNode.name = "ground"
         groundNode.anchorPoint = .zero
         groundNode.zPosition = -10
-        addChild(groundNode)
+        worldRoot.addChild(groundNode)
 
         groundEdgeNode = SKSpriteNode(color: Self.groundEdgeColor, size: .zero)
         groundEdgeNode.name = "ground"
         groundEdgeNode.anchorPoint = .zero
         groundEdgeNode.zPosition = -9
-        addChild(groundEdgeNode)
+        worldRoot.addChild(groundEdgeNode)
+
+        let lamp = LampNode()
+        addChild(lamp)
+        lampNode = lamp
 
         presenter.attach(to: self)
         layoutForCurrentSize()
@@ -88,36 +108,101 @@ final class RanchScene: SKScene {
 
         let quickFoodName = session.config.item(id: state.quickFoodID)?.name ?? "食物"
         house?.update(wallet: state.wallet, quickFoodName: quickFoodName)
+        updateFollow(dt: dt)
     }
 
     // MARK: - 输入
 
     override func mouseDown(with event: NSEvent) {
         let point = event.location(in: self)
+        let hit = interactiveNode(at: point)
 
-        if case let .feeding(itemID) = inputMode {
-            if let node = interactiveNode(at: point), let name = node.name, name.hasPrefix("ui") {
+        switch inputMode {
+        case .normal:
+            break
+        case let .feeding(itemID):
+            if let name = hit?.name, name.hasPrefix("ui") {
                 handleUIAction(named: name)
             } else {
                 ranchDelegate?.ranchScene(self, didDropFood: itemID, at: point)
             }
             return
+        case let .medicine(itemID):
+            if let name = hit?.name, name.hasPrefix("ui") {
+                handleUIAction(named: name)
+            } else if let animal = hit as? AnimalNode {
+                ranchDelegate?.ranchScene(self, didUseMedicine: itemID, on: animal.animalID)
+            }
+            return
         }
 
-        guard let node = interactiveNode(at: point), let name = node.name else { return }
+        guard let node = hit, let name = node.name else { return }
         if name == "animal", let animal = node as? AnimalNode {
-            _ = session.send(.tapAnimal(animal.animalID))
-            animal.reactToTap()
-        } else if name == "pickup", let coin = node as? CoinNode {
-            _ = session.send(.pickUp(coin.itemID))
+            // 点击要等抬起才知道是 tap 还是拖拽（GDD D5）
+            dragController.beginPress(animalID: animal.animalID,
+                                      at: point,
+                                      now: ProcessInfo.processInfo.systemUptime)
+        } else if name == "pickup", let item = node as? GroundItemNode {
+            _ = session.send(.pickUp(item.itemID))
+        } else if name == "ui.lamp" {
+            ranchDelegate?.ranchSceneRequestedToggleCollapse(self)
         } else if name.hasPrefix("ui") {
             handleUIAction(named: name)
         }
     }
 
+    override func mouseDragged(with event: NSEvent) {
+        let point = event.location(in: self)
+        let now = ProcessInfo.processInfo.systemUptime
+        let update = dragController.updateDrag(to: point, now: now)
+        guard let animalID = dragController.pressedAnimalID, dragController.isDraggingAnimal else { return }
+        guard let node = presenter.animalNode(for: animalID) else { return }
+        if let x = update.followX {
+            node.drag(toX: clampX(x, size: size))
+        }
+        if update.shouldDropCoin {
+            _ = session.send(.dragStep(animalID))
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let point = event.location(in: self)
+        let now = ProcessInfo.processInfo.systemUptime
+        let result = dragController.endPress(at: point, now: now)
+
+        switch result {
+        case let .tap(animalID):
+            if let node = presenter.animalNode(for: animalID) {
+                _ = session.send(.tapAnimal(animalID))
+                node.reactToTap()
+            }
+        case let .dragEnded(animalID):
+            presenter.animalNode(for: animalID)?.endDrag()
+        case .none:
+            break
+        }
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        guard event.buttonNumber == 2 else { return }
+        let point = event.location(in: self)
+        guard let animal = interactiveNode(at: point) as? AnimalNode else {
+            if let current = followController.followedAnimalID {
+                presenter.animalNode(for: current)?.endFollow()
+            }
+            followController.stop()
+            return
+        }
+        let wasFollowing = followController.isFollowing(animal.animalID)
+        followController.toggle(animalID: animal.animalID)
+        if wasFollowing {
+            animal.endFollow()
+        }
+    }
+
     override func rightMouseDown(with event: NSEvent) {
         if wantsFullMouseCapture {
-            ranchDelegate?.ranchSceneRequestedExitFeeding(self)
+            ranchDelegate?.ranchSceneRequestedExitItemMode(self)
             return
         }
         let point = event.location(in: self)
@@ -126,14 +211,46 @@ final class RanchScene: SKScene {
         ranchDelegate?.ranchScene(self, requestedUI: .showPasture(selecting: animal.animalID))
     }
 
+    /// 中键跟随：每帧把光标 x 换算成场景坐标，交给动物节点限速跟随
+    private func updateFollow(dt: TimeInterval) {
+        guard let animalID = followController.followedAnimalID else { return }
+        guard let node = presenter.animalNode(for: animalID) else {
+            followController.stop()
+            return
+        }
+        guard let x = mouseXInScene() else { return }
+        node.follow(toX: clampX(x, size: size), dt: dt)
+    }
+
+    private func mouseXInScene() -> CGFloat? {
+        guard let view, let window = view.window else { return nil }
+        let windowPoint = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        let viewPoint = view.convert(windowPoint, from: nil)
+        return view.convert(viewPoint, to: self).x
+    }
+
+    private func clampX(_ x: CGFloat, size: CGSize) -> CGFloat {
+        let rect = RanchLayout.activityRect(in: size)
+        return min(max(x, rect.minX + 6), max(rect.maxX - 6, rect.minX + 6))
+    }
+
     // MARK: - 供 PanelController 使用
 
     func setInputMode(_ mode: InputMode) {
         inputMode = mode
     }
 
-    func pickupItemID(at point: CGPoint) -> GroundItemID? {
-        presenter.pickupItemID(at: point)
+    func setCollapsed(_ collapsed: Bool) {
+        guard isCollapsed != collapsed else { return }
+        isCollapsed = collapsed
+        worldRoot.isHidden = collapsed
+        house?.isHidden = collapsed
+        lampNode?.apply(collapsed: collapsed)
+        layoutForCurrentSize()
+    }
+
+    func hoverCoinItemID(at point: CGPoint) -> GroundItemID? {
+        presenter.hoverCoinItemID(at: point)
     }
 
     func prepareFoodSpawn(at point: CGPoint) {
@@ -170,6 +287,21 @@ final class RanchScene: SKScene {
         groundEdgeNode.size = CGSize(width: size.width, height: RanchLayout.groundEdgeHeight)
         groundEdgeNode.position = CGPoint(x: 0, y: RanchLayout.groundHeight - RanchLayout.groundEdgeHeight)
 
+        if let lamp = lampNode {
+            if isCollapsed {
+                lamp.position = CGPoint(x: size.width / 2, y: size.height * 0.35)
+            } else {
+                lamp.position = CGPoint(x: ScreenLayout.lampWidth / 2 + 2,
+                                        y: RanchLayout.groundHeight)
+            }
+        }
+
+        guard !isCollapsed else {
+            house?.isHidden = true
+            return
+        }
+        house?.isHidden = false
+
         let houseRect = RanchLayout.houseRect(in: size)
         if let house, house.houseSize == houseRect.size {
             house.position = houseRect.origin
@@ -192,7 +324,7 @@ final class RanchScene: SKScene {
         }
         house.onQuickFood = { [weak self] in
             guard let self else { return }
-            self.ranchDelegate?.ranchScene(self, requestedFeedingWith: self.session.state.quickFoodID)
+            self.ranchDelegate?.ranchScene(self, requestedItemModeWith: self.session.state.quickFoodID)
         }
         house.onShop = { [weak self] in
             guard let self else { return }

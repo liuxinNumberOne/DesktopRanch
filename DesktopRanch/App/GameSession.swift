@@ -2,6 +2,15 @@ import Foundation
 import GameCore
 import os
 
+/// 牧场窗口的用户偏好（M2 只在本次运行内生效；M4 再落 UserDefaults）。
+struct WindowSettings: Equatable {
+    var isPinned = true
+    /// 牧场条高度（小/中/大）
+    var stripHeight: CGFloat = 120
+    /// nil = 自动（有扩展屏用扩展屏，否则主屏）
+    var manualScreenIndex: Int?
+}
+
 /// Render / UI 通过它向 App 层请求打开某个浮动面板；两侧互不引用，由 App 接线。
 enum GameUIRequest: Equatable {
     case showShop
@@ -20,8 +29,9 @@ final class GameSession {
 
     private static let logger = Logger(subsystem: "com.kaixin.DesktopRanch", category: "session")
 
-    let engine: GameEngine
+    private(set) var engine: GameEngine
     let saveStore: SaveStore
+    private let random: RandomSource
     private(set) var outcome: LoadOutcome
     private(set) var loadWarning: String?
     private(set) var pendingOfflineSummary: OfflineSummary?
@@ -37,6 +47,11 @@ final class GameSession {
     var onEvents: (([GameEvent]) -> Void)?
     var onStateChanged: ((GameState) -> Void)?
     var onUIRequest: ((GameUIRequest) -> Void)?
+    /// UI 请求进入投喂/用药模式（Render 的输入模式由 PanelController 持有）
+    var onEnterItemMode: ((String) -> Void)?
+    /// 窗口偏好变化（App 层接到 PanelController 上）
+    var onWindowSettingsChanged: ((WindowSettings) -> Void)?
+    private(set) var windowSettings = WindowSettings()
     var onError: ((GameError) -> Void)?
 
     var state: GameState { engine.state }
@@ -49,6 +64,7 @@ final class GameSession {
          random: RandomSource = SystemRandomSource()) throws {
         self.saveStore = saveStore
         self.clock = clock
+        self.random = random
         lastAutosaveAt = clock()
 
         let now = clock()
@@ -93,6 +109,15 @@ final class GameSession {
         attachTimer()
     }
 
+    /// 设置面板改窗口偏好：更新后通知 App 层应用
+    func updateWindowSettings(_ mutate: (inout WindowSettings) -> Void) {
+        var settings = windowSettings
+        mutate(&settings)
+        guard settings != windowSettings else { return }
+        windowSettings = settings
+        onWindowSettingsChanged?(settings)
+    }
+
     func stop() {
         tickTimer?.invalidate()
         tickTimer = nil
@@ -116,6 +141,20 @@ final class GameSession {
             onError?(error)
             return .failure(error)
         }
+    }
+
+    /// 设置面板"重置存档"：删档并立即开新档（不重启 App）
+    func resetGame() {
+        guard let newState = try? NewGameFactory.make(config: engine.config,
+                                                      now: clock(),
+                                                      random: random) else { return }
+        saveStore.reset()
+        engine = GameEngine(config: engine.config, state: newState, random: random)
+        isDirty = true
+        stateRevision &+= 1
+        saveNow()
+        onStateChanged?(engine.state)
+        Self.logger.info("存档已重置")
     }
 
     func saveNow(waitForCompletion: Bool = false) {

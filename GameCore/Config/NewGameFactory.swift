@@ -12,16 +12,13 @@ public enum NewGameFactory {
         }
 
         let name = config.names[random.nextInt(in: 0..<config.names.count)]
-        let interval = species.poopIntervalSeconds
-        let poopCountdown = interval.lowerBound
-            + (interval.upperBound - interval.lowerBound) * random.nextDouble()
 
         let starter = AnimalState(id: AnimalID(1),
                                   speciesID: species.id,
                                   quality: .common,
                                   name: name,
                                   fullness: config.fullness.initial,
-                                  poopCountdown: poopCountdown)
+                                  poopCountdown: CareSystem.randomPoopInterval(species: species, random: random))
 
         return GameState(wallet: config.start.wallet,
                          lifetimeEarned: 0,
