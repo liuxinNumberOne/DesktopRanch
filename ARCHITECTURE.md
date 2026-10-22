@@ -76,8 +76,8 @@ DesktopRanch/                         # 仓库根
 │   │   └── SystemEventsObserver.swift📐 休眠/唤醒、锁屏、屏幕参数变化、即将退出
 │   ├── Window/
 │   │   ├── RanchPanel.swift          ✅ 透明置顶非激活面板
-│   │   ├── PanelController.swift     ✅ 条状区域布局、显示/隐藏、穿透轮询（M0.5 加重排与暂停）
-│   │   ├── ScreenLayout.swift        📐 计算目标屏幕与条带 frame（纯函数，便于以后支持多屏/边缘）
+│   │   ├── PanelController.swift     ✅ 条状区域布局、显示/隐藏、穿透轮询、渲染暂停
+│   │   ├── ScreenLayout.swift        ✅ 计算目标屏幕与条带 frame（纯函数，便于以后支持多屏/边缘）
 │   │   └── StatusItemController.swift✅ 菜单栏
 │   ├── Render/
 │   │   ├── RanchSKView.swift         ✅ 可交互判定
@@ -211,7 +211,7 @@ public enum GameEvent {
 ## 七、渲染与输入
 
 - **场景分层**（zPosition）：地面 -10、装饰/设施 0、便便与食物 5、动物 10、金币 15、头顶气泡与特效 20、小屋与路灯 HUD 100。
-- **点击穿透**：SKView 走 Metal 渲染，透明像素**不会**让窗口服务器放行点击，`hitTest` 返回 nil 也只会吞掉事件。实际机制是面板默认 `ignoresMouseEvents = true`，`PanelController` 以 20Hz 轮询 `NSEvent.mouseLocation`，光标落在可交互节点上才切为接管；按住鼠标期间保持接管以免拖拽中断。判定入口 `RanchSKView.isInteractive(at:)` → `RanchScene.interactiveNode(at:)`；可交互节点通过协议或 `name ∈ {"animal","ui","pickup"}` 判定，**不允许按实例引用判定**（当前 M0 的 `=== animal` 写法在 M0.5 改掉）。新增可点元素必须进入这套判定。
+- **点击穿透**：SKView 走 Metal 渲染，透明像素**不会**让窗口服务器放行点击，`hitTest` 返回 nil 也只会吞掉事件。实际机制是面板默认 `ignoresMouseEvents = true`，`PanelController` 以 20Hz 轮询 `NSEvent.mouseLocation`，光标落在可交互节点上才切为接管；按住鼠标期间保持接管以免拖拽中断。判定入口 `RanchSKView.isInteractive(at:)` → `RanchScene.interactiveNode(at:)`；可交互节点通过协议或 `name ∈ {"animal","ui","pickup"}` 判定，**不允许按实例引用判定**（M0 的 `=== animal` 写法已移除）。新增可点元素必须进入这套判定。
 - **输入模式**（Render 持有的小状态机）：
   - 普通模式：只有可交互节点接管鼠标，其余穿透。
   - 投喂/用药模式：**整条牧场接管鼠标**（光标在牧场条内即不穿透），光标换成食物/药品图标；左键点牧场空地撒食、点动物用药；右键、Esc、点小屋退出。离开牧场条或 10 秒无操作自动退出，避免长时间挡住下层窗口。
@@ -293,7 +293,7 @@ public enum GameEvent {
 ## 八、窗口与系统集成
 
 - `RanchPanel`：`.borderless + .nonactivatingPanel`、`.statusBar` 层级、`canJoinAllSpaces + fullScreenAuxiliary + stationary`。✅
-- 屏幕：默认用 `NSScreen.screens.first`（带菜单栏的主屏），**不用 `NSScreen.main`**——后者是"当前焦点窗口所在屏幕"，外接显示器时牧场会乱跳（M0 代码的隐患，M0.5 修）。M0.5 起监听 `NSApplication.didChangeScreenParametersNotification` 重算 frame，场景 `didChangeSize` 中重排地面与动物活动范围；刘海屏不受影响（牧场在底部）。Dock 自动隐藏时 `visibleFrame` 会变化，同样走重排。
+- 屏幕：默认用 `NSScreen.screens.first`（带菜单栏的主屏），**不用 `NSScreen.main`**——后者是"当前焦点窗口所在屏幕"，外接显示器时牧场会乱跳（M0 隐患已修）。已监听 `NSApplication.didChangeScreenParametersNotification` 重算 frame，场景 `didChangeSize` 中重排地面与动物活动范围；刘海屏不受影响（牧场在底部）。Dock 自动隐藏时 `visibleFrame` 会变化，同样走重排。
 - 置顶开关（设置面板）：关闭时牧场层级降为 `.normal`，可被其他窗口盖住（原作同款"Pin Window"）。
 - 浮动面板（商店/牧场/设置）：同为非激活 NSPanel，层级与牧场一致，出现在牧场条上方；关闭方式为关闭按钮、Esc、点击面板外（本地事件监听）。因不激活 App，**面板内不放需要键盘输入的控件**；如未来必须输入（如给动物起名）再评估临时激活。
 - 开机自启（M4）：macOS 12 无 `SMAppService`，用 `SMLoginItemSetEnabled` + 内嵌 helper 成本过高，**优先方案是在设置里引导用户手动加入"登录项"**，自用场景足够。
@@ -311,7 +311,7 @@ public enum GameEvent {
 命令：
 ```bash
 xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch -configuration Debug build
-xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch test   # M0.5 加入测试 target 后可用
+xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch test   # 单元测试（GameCoreTests）
 ```
 
 ### 9.1 日志
@@ -330,7 +330,7 @@ xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch test   # M0.5 �
 | 里程碑 | 工程内容 | 验收 |
 |---|---|---|
 | M0 技术验证 ✅ | 透明置顶条 + 占位精灵 + 点击穿透 + 菜单栏 | 已完成 |
-| **M0.5 工程基建** 📐 | 补 `.gitignore`；新增 GameCore framework 与 GameCoreTests target 并加入共享 scheme；穿透判定改为按名称/协议；隐藏/遮挡时暂停渲染；屏幕参数变化重排 | `build` 与 `test` 均通过；隐藏牧场后 CPU ≈ 0；插拔显示器/切换 Dock 后条带位置正确 |
+| M0.5 工程基建 ✅ | 补 `.gitignore`；新增 GameCore framework 与 GameCoreTests target 并加入共享 scheme；穿透判定改为按名称/协议；隐藏/遮挡时暂停渲染；屏幕参数变化重排 | `build` 与 `test` 均通过；隐藏牧场后 CPU 0.0%；多屏/Dock 重排待肉眼确认 |
 | M1 核心循环 | GameCore 模型/引擎/饱腹投喂/成长/钱袋产币/栏位/离线结算/存档；Data JSON（兔子、小猫、狐狸）；小屋 HUD、输入模式、WorldPresenter、动物行为；商店/牧场/欢迎回来面板；调试菜单 | GDD M1 验收 + GameCore 单测覆盖上述系统 + 重启不丢档 |
 | M2 照料与互动 + 素材（= 基础版 v1.0） | 便便/健康/药品、拖拽掉币、中键跟随、路灯收起、设置面板基础项；鹦鹉/羊驼；SpriteCatalog + 正式素材 | GDD M2 验收 |
 | M3 扩展 | 繁育、设施、装饰；ScreenLayout 支持多屏与贴边/长度调节 | GDD M3 验收 |

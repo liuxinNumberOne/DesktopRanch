@@ -3,14 +3,15 @@ import SpriteKit
 /// M0 占位宠物：纯色方块。M2 起替换为像素素材 + 状态机驱动动画。
 final class AnimalNode: SKSpriteNode {
     private let walkSpeed: CGFloat = 46
-    private var direction: CGFloat = 1
+    private var direction: CGFloat
 
-    init() {
-        let pixelSize = 9
-        let texture = PixelScale.placeholderTexture(color: .systemOrange, pixelSize: pixelSize)
+    init(color: NSColor, pixelSize: Int, direction: CGFloat) {
+        self.direction = direction
+        let texture = PixelScale.placeholderTexture(color: color, pixelSize: pixelSize)
         let side = CGFloat(pixelSize) * PixelScale.unit
         super.init(texture: texture, color: .clear, size: CGSize(width: side, height: side))
         name = "animal"
+        xScale = direction
     }
 
     required init?(coder aDecoder: NSCoder) {

@@ -51,7 +51,7 @@
 玩法需求见 GDD 第四节，工程内容与验收见 ARCHITECTURE 第十节。
 
 - [x] **M0 技术验证**：透明置顶条状窗口 + 占位精灵走动 + 点击穿透 + 菜单栏控制
-- [ ] **M0.5 工程基建**：`.gitignore`、GameCore framework + 单测 target、多实体穿透判定、隐藏时暂停渲染、屏幕变化重排
+- [x] **M0.5 工程基建**：`.gitignore`、GameCore framework + 单测 target、多实体穿透判定、隐藏时暂停渲染、屏幕变化重排
 - [ ] **M1 核心循环**（占位美术）：小屋菜单、商店、开局赠兔、饱腹投喂、成长、钱袋收币与划过拾取、栏位扩建/放归、牧场面板、存档/离线结算
 - [ ] **M2 照料与互动 + 素材** → **基础版 v1.0**：便便/生病/药品、拖拽/中键跟随/右键详情、路灯收起、设置基础项、鹦鹉与羊驼、正式像素素材
 - [ ] **M3 扩展**：繁育、设施四件套、装饰、牧场长度/位置调节
@@ -64,6 +64,7 @@
 | 里程碑 | 空闲 CPU | 交互 CPU | 内存 | 备注 |
 |---|---|---|---|---|
 | M0 | ~4% | - | ~51MB | 未做暂停/降帧；含 20Hz 穿透轮询 |
+| M0.5 | ~3% | - | ~69MB | 隐藏后 CPU 0.0%、内存 ~24MB（footprint；可见态含 46MB 图形）；空闲降帧未做 |
 
 ## 构建与运行
 
@@ -71,7 +72,7 @@
 # 构建（Debug）
 xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch -configuration Debug build
 
-# 单元测试（M0.5 加入测试 target 后可用）
+# 单元测试（GameCoreTests）
 xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch test
 
 # Universal Release
