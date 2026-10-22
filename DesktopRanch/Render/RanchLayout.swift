@@ -1,10 +1,13 @@
 import CoreGraphics
 
-/// 牧场条内部的几何：草地贴底，右侧小屋固定宽度，动物活动区不含小屋。
+/// 牧场条内部的几何：草与动物脚底贴屏幕底边，右侧小屋固定宽度，动物活动区不含小屋。
 enum RanchLayout {
-    static let groundHeight: CGFloat = 3 * PixelScale.unit
-    static let groundEdgeHeight: CGFloat = PixelScale.unit
+    /// 脚底基准线（草、动物共用）。原先用实心绿条顶当地面，动物会站在草上方。
+    static let groundHeight: CGFloat = 0
+    /// 仅作极薄泥土暗示（可选视觉），不抬高脚底。
+    static let soilHeight: CGFloat = 2
     static let houseWidth: CGFloat = 72
+    static let lampWidth: CGFloat = 24
     static let sideMargin: CGFloat = 8
     static let houseInset: CGFloat = 4
 
@@ -17,8 +20,10 @@ enum RanchLayout {
 
     static func activityRect(in size: CGSize) -> CGRect {
         let house = houseRect(in: size)
-        let width = max(house.minX - sideMargin * 2, 0)
-        return CGRect(x: sideMargin, y: groundHeight, width: width, height: max(size.height - groundHeight, 0))
+        // 动物活动区不含路灯与小屋（GDD D10），两侧各留 sideMargin。
+        let minX = lampWidth + sideMargin
+        let width = max(house.minX - minX - sideMargin, 0)
+        return CGRect(x: minX, y: 0, width: width, height: max(size.height, 0))
     }
 
     static func groundTop(in size: CGSize) -> CGFloat {

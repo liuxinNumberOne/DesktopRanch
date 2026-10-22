@@ -6,7 +6,6 @@ enum ScreenLayout {
     static var stripHeight: CGFloat = 120
     static let collapsedWidth: CGFloat = 30
     static let collapsedHeight: CGFloat = 60
-    static let lampWidth: CGFloat = 24
 
     /// 默认放扩展屏（除主屏外的第一块），没有扩展屏时回退主屏。
     /// 不用 NSScreen.main：后者是当前焦点窗口所在屏幕，切换 App 时牧场条会乱跳。

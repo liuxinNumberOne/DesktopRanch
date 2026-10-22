@@ -8,7 +8,9 @@ import GameCore
 final class DragController {
     static let tapMaxDuration: TimeInterval = 0.25
     static let dragThreshold: CGFloat = 4
-    static let dropInterval: TimeInterval = 0.5
+
+    /// 掉币间隔来自 balance.json5 的 coins.dragDropEverySeconds，按下时由场景注入。
+    private var dropInterval: TimeInterval = 0.5
 
     enum PressResult: Equatable {
         case none
@@ -29,11 +31,15 @@ final class DragController {
 
     var isDraggingAnimal: Bool { isDragging }
 
-    func beginPress(animalID: AnimalID, at point: CGPoint, now: TimeInterval) {
+    func beginPress(animalID: AnimalID,
+                    at point: CGPoint,
+                    now: TimeInterval,
+                    dropInterval: TimeInterval) {
         pressedAnimalID = animalID
         startPoint = point
         pressedAt = now
         lastDropAt = now
+        self.dropInterval = max(0.01, dropInterval)
         isDragging = false
     }
 
@@ -48,7 +54,7 @@ final class DragController {
         isDragging = true
         var update = DragUpdate()
         update.followX = point.x
-        if now - lastDropAt >= Self.dropInterval {
+        if now - lastDropAt >= dropInterval {
             lastDropAt = now
             update.shouldDropCoin = true
         }

@@ -93,7 +93,8 @@ final class WorldPresenter {
             node.applyState(isAdult: adult,
                             bubbleText: bubble?.text,
                             bubbleColor: bubble?.color ?? .white,
-                            foodPosition: foodPosition)
+                            foodPosition: foodPosition,
+                            isSick: session.engine.isSick(animal))
         }
     }
 
@@ -126,7 +127,7 @@ final class WorldPresenter {
 
         case let .food(itemID, _, _):
             let color = Self.foodColor(for: itemID)
-            let food = FoodNode(itemID: item.id, color: color)
+            let food = FoodNode(itemID: item.id, foodItemID: itemID, fallbackColor: color)
             let point = pendingFoodPosition ?? CGPoint(x: CGFloat.random(in: bounds.minX...max(bounds.maxX, bounds.minX + 1)),
                                                       y: groundY + 10)
             pendingFoodPosition = nil
@@ -136,7 +137,7 @@ final class WorldPresenter {
         case .poop:
             let poop = PoopNode(itemID: item.id)
             poop.position = CGPoint(x: CGFloat.random(in: bounds.minX...max(bounds.maxX, bounds.minX + 1)).rounded(),
-                                    y: (groundY + 5).rounded())
+                                    y: (groundY + 6).rounded())
             return poop
         }
     }

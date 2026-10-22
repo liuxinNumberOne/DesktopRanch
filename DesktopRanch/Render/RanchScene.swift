@@ -19,8 +19,7 @@ final class RanchScene: SKScene {
         case medicine(itemID: String)
     }
 
-    private static let groundColor = NSColor(calibratedRed: 0.36, green: 0.65, blue: 0.32, alpha: 1)
-    private static let groundEdgeColor = NSColor(calibratedRed: 0.28, green: 0.53, blue: 0.24, alpha: 1)
+    private static let groundEdgeColor = NSColor(calibratedRed: 0.28, green: 0.53, blue: 0.24, alpha: 0.85)
 
     weak var ranchDelegate: RanchSceneDelegate?
     private(set) var inputMode: InputMode = .normal
@@ -36,7 +35,7 @@ final class RanchScene: SKScene {
     private let followController = FollowController()
     private var lampNode: LampNode?
     private var groundNode: SKSpriteNode!
-    private var groundEdgeNode: SKSpriteNode!
+    private var grassStrip: GrassStripNode!
     private var lastUpdateTime: TimeInterval = 0
     private var lastSyncedRevision: UInt64 = .max
 
@@ -72,17 +71,16 @@ final class RanchScene: SKScene {
 
         addChild(worldRoot)
 
-        groundNode = SKSpriteNode(color: Self.groundColor, size: .zero)
+        // 极薄泥土条，仅暗示地面；真正的草地是草叶精灵，与动物脚底同在 y=0。
+        groundNode = SKSpriteNode(color: Self.groundEdgeColor, size: .zero)
         groundNode.name = "ground"
         groundNode.anchorPoint = .zero
         groundNode.zPosition = -10
         worldRoot.addChild(groundNode)
 
-        groundEdgeNode = SKSpriteNode(color: Self.groundEdgeColor, size: .zero)
-        groundEdgeNode.name = "ground"
-        groundEdgeNode.anchorPoint = .zero
-        groundEdgeNode.zPosition = -9
-        worldRoot.addChild(groundEdgeNode)
+        let grass = GrassStripNode()
+        worldRoot.addChild(grass)
+        grassStrip = grass
 
         let lamp = LampNode()
         addChild(lamp)
@@ -101,13 +99,17 @@ final class RanchScene: SKScene {
         lastUpdateTime = currentTime
         presenter.tick(dt: dt)
 
-        guard session.stateRevision != lastSyncedRevision else { return }
-        lastSyncedRevision = session.stateRevision
-        let state = session.state
-        presenter.sync(state: state, now: Date())
+        // 跟随必须每帧推进；状态对账才按 stateRevision 做，否则跟随会被 1s tick 限成 1Hz。
+        if session.stateRevision != lastSyncedRevision {
+            lastSyncedRevision = session.stateRevision
+            let state = session.state
+            presenter.sync(state: state, now: Date())
 
-        let quickFoodName = session.config.item(id: state.quickFoodID)?.name ?? "食物"
-        house?.update(wallet: state.wallet, quickFoodName: quickFoodName)
+            let quickFoodName = session.config.item(id: state.quickFoodID)?.name ?? "食物"
+            house?.update(wallet: state.wallet,
+                          quickFoodName: quickFoodName,
+                          quickFoodID: state.quickFoodID)
+        }
         updateFollow(dt: dt)
     }
 
@@ -141,7 +143,8 @@ final class RanchScene: SKScene {
             // 点击要等抬起才知道是 tap 还是拖拽（GDD D5）
             dragController.beginPress(animalID: animal.animalID,
                                       at: point,
-                                      now: ProcessInfo.processInfo.systemUptime)
+                                      now: ProcessInfo.processInfo.systemUptime,
+                                      dropInterval: session.config.coins.dragDropEverySeconds)
         } else if name == "pickup", let item = node as? GroundItemNode {
             _ = session.send(.pickUp(item.itemID))
         } else if name == "ui.lamp" {
@@ -192,6 +195,10 @@ final class RanchScene: SKScene {
             }
             followController.stop()
             return
+        }
+        // 从 A 切到 B 时也要让 A 退出接管，否则 A 会一直停在 isBeingManaged 状态。
+        if let current = followController.followedAnimalID, current != animal.animalID {
+            presenter.animalNode(for: current)?.endFollow()
         }
         let wasFollowing = followController.isFollowing(animal.animalID)
         followController.toggle(animalID: animal.animalID)
@@ -282,17 +289,16 @@ final class RanchScene: SKScene {
     private func layoutForCurrentSize() {
         guard groundNode != nil else { return }
 
-        groundNode.size = CGSize(width: size.width, height: RanchLayout.groundHeight)
+        groundNode.size = CGSize(width: size.width, height: RanchLayout.soilHeight)
         groundNode.position = .zero
-        groundEdgeNode.size = CGSize(width: size.width, height: RanchLayout.groundEdgeHeight)
-        groundEdgeNode.position = CGPoint(x: 0, y: RanchLayout.groundHeight - RanchLayout.groundEdgeHeight)
+        grassStrip?.relayout(width: size.width)
+        grassStrip?.isHidden = isCollapsed
 
         if let lamp = lampNode {
             if isCollapsed {
                 lamp.position = CGPoint(x: size.width / 2, y: size.height * 0.35)
             } else {
-                lamp.position = CGPoint(x: ScreenLayout.lampWidth / 2 + 2,
-                                        y: RanchLayout.groundHeight)
+                lamp.position = CGPoint(x: RanchLayout.lampWidth / 2 + 2, y: 0)
             }
         }
 

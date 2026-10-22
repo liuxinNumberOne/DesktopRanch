@@ -12,12 +12,16 @@ final class PanelController {
     private let scene: RanchScene
     private var passthroughTimer: Timer?
     private var itemModeTimer: Timer?
+    /// 移动鼠标会重置 10 秒超时；限制到最多每秒重建一次 Timer，避免 20Hz 轮询制造大量临时对象。
+    private var lastItemModeTimerResetAt = Date.distantPast
     private var escMonitor: Any?
     private var isItemCursorPushed = false
     private var lastPickup: (itemID: GroundItemID, at: Date)?
     private var lastMouseLocation: NSPoint?
     private var lastInteractionAt = Date()
     private var currentFrameRate = 30
+    /// 从商店进入投喂/用药模式时光标在面板上，必须先进入牧场条再离开才算"离开"
+    private var itemModeHasEnteredStrip = false
     /// 牧场隐藏时由 App 层接上存档等副作用
     var onHide: (() -> Void)?
 
@@ -109,6 +113,8 @@ final class PanelController {
 
         scene.house?.setMenuExpanded(false)
         scene.setInputMode(mode)
+        itemModeHasEnteredStrip = false
+        lastItemModeTimerResetAt = .distantPast
         markInteraction()
         panel.ignoresMouseEvents = false
         pushItemCursorIfNeeded()
@@ -119,6 +125,7 @@ final class PanelController {
     func exitItemMode() {
         guard case .normal = scene.inputMode else {
             scene.setInputMode(.normal)
+            itemModeHasEnteredStrip = false
             stopItemModeTimer()
             popItemCursorIfNeeded()
             updatePassthrough()
@@ -128,6 +135,10 @@ final class PanelController {
     }
 
     private func resetItemModeTimer() {
+        let now = Date()
+        guard now.timeIntervalSince(lastItemModeTimerResetAt) >= 1 else { return }
+        lastItemModeTimerResetAt = now
+
         itemModeTimer?.invalidate()
         let timer = Timer(timeInterval: 10, repeats: false) { [weak self] _ in
             self?.exitItemMode()
@@ -143,8 +154,26 @@ final class PanelController {
 
     private func pushItemCursorIfNeeded() {
         guard !isItemCursorPushed else { return }
-        NSCursor.crosshair.push()
+        if let texture = activeItemTexture() {
+            let cgImage = texture.cgImage()
+            let image = NSImage(cgImage: cgImage, size: NSSize(width: 16, height: 16))
+            NSCursor(image: image, hotSpot: NSPoint(x: 8, y: 8)).push()
+        } else {
+            NSCursor.crosshair.push()
+        }
         isItemCursorPushed = true
+    }
+
+    /// 投喂模式显示食物图标，用药模式显示药品图标；缺图时回退十字光标。
+    private func activeItemTexture() -> SKTexture? {
+        switch scene.inputMode {
+        case .normal:
+            return nil
+        case let .feeding(itemID):
+            return SpriteCatalog.food(itemID: itemID)
+        case let .medicine(itemID):
+            return SpriteCatalog.ui(itemID)
+        }
     }
 
     private func popItemCursorIfNeeded() {
@@ -187,16 +216,26 @@ final class PanelController {
         if !panel.ignoresMouseEvents && NSEvent.pressedMouseButtons != 0 { return }
 
         let mouse = NSEvent.mouseLocation
+        let inside = panel.frame.contains(mouse)
         if let lastMouseLocation,
            abs(mouse.x - lastMouseLocation.x) > 1 || abs(mouse.y - lastMouseLocation.y) > 1 {
             markInteraction()
+            // 只有光标在牧场条内移动才算一次操作，避免在条外晃动无限续命。
+            if scene.wantsFullMouseCapture && inside {
+                resetItemModeTimer()
+            }
         }
         lastMouseLocation = mouse
         updateFrameRate()
 
-        let inside = panel.frame.contains(mouse)
-
         if scene.wantsFullMouseCapture {
+            if inside {
+                itemModeHasEnteredStrip = true
+            } else if itemModeHasEnteredStrip {
+                // 进入过牧场条后再离开，按 ARCHITECTURE 7 自动退出，避免长时间挡住下层窗口。
+                exitItemMode()
+                return
+            }
             if panel.ignoresMouseEvents == inside {
                 panel.ignoresMouseEvents = !inside
             }

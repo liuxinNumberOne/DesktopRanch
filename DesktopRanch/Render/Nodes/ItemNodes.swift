@@ -10,10 +10,11 @@ final class CoinNode: SKSpriteNode, GroundItemNode {
     let itemID: GroundItemID
     let value: Int
 
-    init(itemID: GroundItemID, value: Int, size: CGFloat = 3 * PixelScale.unit) {
+    init(itemID: GroundItemID, value: Int, size: CGFloat = 5 * PixelScale.unit) {
         self.itemID = itemID
         self.value = value
-        let texture = PixelScale.placeholderTexture(color: .systemYellow, pixelSize: Int(size / PixelScale.unit))
+        let texture = SpriteCatalog.ui("coin")
+            ?? PixelScale.placeholderTexture(color: .systemYellow, pixelSize: Int(size / PixelScale.unit))
         super.init(texture: texture, color: .clear, size: CGSize(width: size, height: size))
         name = "pickup"
         zPosition = 15
@@ -27,10 +28,11 @@ final class CoinNode: SKSpriteNode, GroundItemNode {
 final class PoopNode: SKSpriteNode, GroundItemNode {
     let itemID: GroundItemID
 
-    init(itemID: GroundItemID, size: CGFloat = 3 * PixelScale.unit) {
+    init(itemID: GroundItemID, size: CGFloat = 4 * PixelScale.unit) {
         self.itemID = itemID
-        let texture = PixelScale.placeholderTexture(color: NSColor(calibratedRed: 0.42, green: 0.29, blue: 0.16, alpha: 1),
-                                                    pixelSize: Int(size / PixelScale.unit))
+        let texture = SpriteCatalog.ui("poop")
+            ?? PixelScale.placeholderTexture(color: NSColor(calibratedRed: 0.42, green: 0.29, blue: 0.16, alpha: 1),
+                                             pixelSize: Int(size / PixelScale.unit))
         super.init(texture: texture, color: .clear, size: CGSize(width: size, height: size))
         name = "pickup"
         zPosition = 5
@@ -44,9 +46,10 @@ final class PoopNode: SKSpriteNode, GroundItemNode {
 final class FoodNode: SKSpriteNode {
     let itemID: GroundItemID
 
-    init(itemID: GroundItemID, color: NSColor, size: CGFloat = 2.5 * PixelScale.unit) {
+    init(itemID: GroundItemID, foodItemID: String, fallbackColor: NSColor, size: CGFloat = 5 * PixelScale.unit) {
         self.itemID = itemID
-        let texture = PixelScale.placeholderTexture(color: color, pixelSize: Int(size / PixelScale.unit))
+        let texture = SpriteCatalog.food(itemID: foodItemID)
+            ?? PixelScale.placeholderTexture(color: fallbackColor, pixelSize: Int(size / PixelScale.unit))
         super.init(texture: texture, color: .clear, size: CGSize(width: size, height: size))
         name = "food"
         zPosition = 5
