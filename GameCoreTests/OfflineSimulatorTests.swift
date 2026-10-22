@@ -87,6 +87,34 @@ final class OfflineSimulatorTests: XCTestCase {
         XCTAssertEqual(engine.state.animals[0].fullness, 60, accuracy: 1e-9)
     }
 
+    /// 离开 12 小时：成长按真实时间推进（8 小时长成成年），产币只算最后 8 小时，
+    /// 且这 8 小时里前 4 小时还是幼崽、后 4 小时已成年。
+    func testGrowthUsesFullAwayTimeWhileEarningsCapAtEightHours() throws {
+        var state = try EngineTestSupport.makeState()
+        let old = state.animals[0]
+        state.wallet = 0
+        state.animals[0] = AnimalState(id: old.id,
+                                       speciesID: "zombie",
+                                       quality: .common,
+                                       name: old.name,
+                                       fullness: 50)
+
+        let engine = try EngineTestSupport.makeEngine(state: state)
+        let events = engine.settleOffline(now: start.addingTimeInterval(12 * 3600))
+
+        XCTAssertTrue(engine.isAdult(engine.state.animals[0]))
+        XCTAssertEqual(engine.state.adultsRaised, 1)
+        // 僵尸 520/30s：4h 幼崽（×0.5）+ 4h 成年，再乘离线效率 0.5
+        XCTAssertEqual(engine.state.wallet, 187_200)
+
+        guard case let .offlineSettled(summary) = try XCTUnwrap(events.first) else {
+            return XCTFail("期望离线结算事件")
+        }
+        XCTAssertEqual(summary.awaySeconds, 12 * 3600, accuracy: 1e-9)
+        XCTAssertEqual(summary.effectiveSeconds, 8 * 3600, accuracy: 1e-9)
+        XCTAssertEqual(summary.grownUpAnimalIDs, [old.id])
+    }
+
     private func adultEngine(wallet: Int) throws -> GameEngine {
         try EngineTestSupport.makeEngine { state in
             state.wallet = wallet

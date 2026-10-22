@@ -29,7 +29,9 @@ public enum OfflineSimulator {
                               state: GameState,
                               now: Date) -> (state: GameState, summary: OfflineSummary) {
         let awaySeconds = max(0, now.timeIntervalSince(state.lastTickAt))
-        let effectiveSeconds = min(awaySeconds, config.offline.maxSeconds)
+        let earningSeconds = min(awaySeconds, config.offline.maxSeconds)
+        // 成长按真实离开时间推进；只有产币受 maxHours 限制（GDD 3.10）。
+        let earningWindowStart = awaySeconds - earningSeconds
 
         var newState = state
         var coinsEarned = 0
@@ -42,28 +44,38 @@ public enum OfflineSimulator {
             let wasAdult = animal.grownSeconds >= species.growthSeconds
             let canGrow = !wasAdult && animal.fullness > 0 && animal.health >= config.health.sickBelow
 
-            var babySeconds: Double = 0
+            // 距 lastTickAt 多久成年；nil 表示结算结束时仍是幼崽。已成年记为 0。
+            var adultAtOffset: Double? = wasAdult ? 0 : nil
             if canGrow {
                 let rate = animal.fullness >= config.fullness.wellFedAtLeast
                     ? config.fullness.wellFedGrowthMultiplier
                     : 1
                 let remaining = species.growthSeconds - animal.grownSeconds
                 let secondsToAdult = remaining / rate
-                let grownSeconds = min(effectiveSeconds, secondsToAdult)
-                animal.grownSeconds = min(animal.grownSeconds + grownSeconds * rate, species.growthSeconds)
-                babySeconds = grownSeconds
+                let grownOffline = min(awaySeconds, secondsToAdult)
+                animal.grownSeconds = min(animal.grownSeconds + grownOffline * rate, species.growthSeconds)
                 if animal.grownSeconds >= species.growthSeconds {
+                    adultAtOffset = secondsToAdult
                     grownUp.append(animal.id)
                 }
-            } else if !wasAdult {
-                babySeconds = effectiveSeconds
             }
 
             if animal.health >= config.health.stopBelow,
-               effectiveSeconds > 0,
+               earningSeconds > 0,
                species.coinEverySeconds > 0,
                let tier = config.tier(for: animal.quality) {
-                let adultSeconds = effectiveSeconds - babySeconds
+                // 只对最后 earningSeconds 的窗口计收益；窗口内成年则拆成两段。
+                let babySeconds: Double
+                let adultSeconds: Double
+                if let adultAtOffset {
+                    let adultStart = max(earningWindowStart, adultAtOffset)
+                    adultSeconds = max(0, awaySeconds - adultStart)
+                    babySeconds = max(0, earningSeconds - adultSeconds)
+                } else {
+                    babySeconds = earningSeconds
+                    adultSeconds = 0
+                }
+
                 let base = Double(species.coinAmount) * tier.coinMultiplier
                 var multiplier = config.offline.coinEfficiency
                 if animal.health < config.health.sickBelow {
@@ -88,7 +100,7 @@ public enum OfflineSimulator {
         newState.lastTickAt = now
 
         let summary = OfflineSummary(awaySeconds: awaySeconds,
-                                     effectiveSeconds: effectiveSeconds,
+                                     effectiveSeconds: earningSeconds,
                                      coinsEarned: coinsEarned,
                                      grownUpAnimalIDs: grownUp)
         return (newState, summary)

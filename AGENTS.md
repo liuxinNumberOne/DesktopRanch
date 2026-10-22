@@ -70,7 +70,7 @@ xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch test   # M0.5 �
 
 ## 开发约定
 
-- 当前进度：M1 完成；下一步 M2 照料与互动 + 素材（见 ARCHITECTURE 第十节）。里程碑完成后更新 README 勾选框与性能记录。
+- 当前进度：M1 完成；M2 的照料/互动/设置玩法已实现，正式像素素材与 M2 验收待做（见 ARCHITECTURE 第十节）。里程碑完成后更新 README 勾选框与性能记录。
 - 交互约定（GDD D5、D8、D9）：左键点击动物=收取钱袋+抚摸、左键点便便=清理、鼠标划过地面金币=拾取、左键长按拖拽=移动动物（从钱袋掉币）、右键动物=打开牧场面板并选中、中键=切换跟随；投喂/用药模式下左键撒食/用药、右键退出。手势识别在 `Render/Input`，识别结果转为 `GameCommand`。
 - 界面结构（GDD D10、ARCHITECTURE 7.1）：右侧小屋（金币牌、快捷食物、展开菜单）、左侧路灯（收起牧场）；动物活动区不含这两块。
 - 点击穿透：靠 `PanelController` 动态切换 `ignoresMouseEvents`，不靠透明像素也不靠 `hitTest`（Metal 渲染下两者都无效）。可交互节点按名称/协议判定（`animal`/`ui`/`pickup`），入口是 `RanchScene.interactiveNode(at:)`；新增可点元素必须走这套判定，禁止按实例引用判定。
