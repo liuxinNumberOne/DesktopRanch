@@ -1,0 +1,161 @@
+// 桌面牧场 —— 全部游戏数值（唯一来源）
+//
+// 修改方式：
+//   1. 改这个文件后重新编译，作为 App 内置默认值；
+//   2. 或者在 ~/Library/Application Support/DesktopRanch/balance.json5 放一份（调试菜单可导出），
+//      改完在调试菜单点"重新加载配置"即时生效，无需编译。该文件存在时覆盖内置值。
+// 写错时会提示出错字段，并继续使用上一份有效配置。
+// 设计意图与规则说明见 GDD.md；改完建议跑一次经济模拟测试，看节奏是否偏离 targets。
+// 格式为 JSON5：可写注释、键名可不加引号、允许末尾逗号。
+{
+  version: 1,
+
+  // ======================== 开局 ========================
+  start: {
+    wallet: 100,               // 初始金币
+    giftAnimal: "rabbit",      // 赠送的幼崽（普通品质）
+    quickFood: "carrot",       // 小屋快捷栏默认食物
+  },
+
+  // ======================== 栏位 ========================
+  slots: {
+    initial: 4,                // 免费栏位数（赠送的兔子占 1 个）
+    // 依次扩建第 5、6、7…个栏位的价格；栏位上限 = initial + 价格个数
+    prices: [100, 300, 800, 2000, 5000, 12000, 30000, 75000],
+  },
+
+  // ======================== 品质 ========================
+  quality: {
+    priceBase: 2.5,            // 价格 = 动物基础价 × priceBase^(星级-1)；放归按同公式计价
+    tiers: [
+      // breedWeight：繁育时抽中该品质的基础权重（%），合计须为 100
+      { id: "common",  name: "普通", stars: 1, coinMultiplier: 1.0, purchasable: true,  breedWeight: 55 },
+      { id: "good",    name: "优良", stars: 2, coinMultiplier: 1.3, purchasable: true,  breedWeight: 23.5 },
+      { id: "rare",    name: "稀有", stars: 3, coinMultiplier: 1.7, purchasable: false, breedWeight: 15 },
+      { id: "epic",    name: "史诗", stars: 4, coinMultiplier: 2.2, purchasable: false, breedWeight: 5 },
+      { id: "rainbow", name: "彩色", stars: 5, coinMultiplier: 3.0, purchasable: false, breedWeight: 1.5 },
+    ],
+  },
+
+  // ======================== 动物 ========================
+  // enabled:      false 时不出现在商店（素材未就绪时先关着）
+  // price:        普通品质的商店价
+  // growthMinutes:幼崽长成成年所需分钟（饱腹 > 0 且未生病时才计时）
+  // coinAmount:   成年后每 coinEverySeconds 秒产出的金币（幼崽按 coins.babyMultiplier 折算）
+  // bagPayouts:   钱袋能存几次产出，满了之后金币掉到地上
+  // poopEveryMinutes: 两次便便之间的随机分钟范围 [最短, 最长]
+  // movement:     walk 行走 / hop 跳跃 / fly 飞行 / bounce 弹跳 / slow 慢走 / crawl 爬行
+  // pixels:       素材像素尺寸（屏幕上 ×3 显示）
+  animals: [
+    { id: "rabbit", name: "兔子",   enabled: true,  price: 50,    growthMinutes: 10,  coinAmount: 5,    coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "hop",    pixels: { adult: 14, baby: 10 } },
+    { id: "cat",    name: "小猫",   enabled: true,  price: 150,   growthMinutes: 20,  coinAmount: 11,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "walk",   pixels: { adult: 14, baby: 10 } },
+    { id: "fox",    name: "狐狸",   enabled: true,  price: 400,   growthMinutes: 40,  coinAmount: 24,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "walk",   pixels: { adult: 16, baby: 11 } },
+    { id: "parrot", name: "鹦鹉",   enabled: false, price: 1000,  growthMinutes: 90,  coinAmount: 50,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "fly",    pixels: { adult: 12, baby: 9 } },
+    { id: "alpaca", name: "羊驼",   enabled: false, price: 2600,  growthMinutes: 180, coinAmount: 110,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "slow",   pixels: { adult: 20, baby: 14 } },
+    { id: "slime",  name: "史莱姆", enabled: false, price: 6500,  growthMinutes: 300, coinAmount: 240,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "bounce", pixels: { adult: 12, baby: 9 } },
+    { id: "zombie", name: "僵尸",   enabled: false, price: 16000, growthMinutes: 480, coinAmount: 520,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "slow",   pixels: { adult: 18, baby: 13 } },
+    { id: "turtle", name: "乌龟",   enabled: false, price: 40000, growthMinutes: 720, coinAmount: 1150, coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "crawl",  pixels: { adult: 16, baby: 11 } },
+  ],
+
+  // ======================== 饱腹 ========================
+  fullness: {
+    initial: 60,               // 新买/新生幼崽的饱腹度（满值 100）
+    hoursFullToEmpty: 2,       // 在线时从 100 饿到 0 需要几小时；离线不下降
+    wellFedAtLeast: 80,        // 饱腹 ≥ 此值算"吃饱"：心情开心、幼崽成长加速
+    wellFedGrowthMultiplier: 1.5,
+    hungryBelow: 20,           // 低于此值头顶冒"饿了"
+    seekFoodBelow: 90,         // 低于此值才会去吃地上的食物
+  },
+
+  // ======================== 食物与道具 ========================
+  // kind:        food 食物 / medicine 药品 / breeding 繁育消耗
+  // unlockAdults:累计养成多少只成年后解锁
+  items: [
+    { id: "carrot",      name: "胡萝卜",   kind: "food",     enabled: true,  price: 5,  fullness: 8,   unlockAdults: 0 },
+    { id: "alfalfa",     name: "苜蓿草",   kind: "food",     enabled: true,  price: 12, fullness: 22,  unlockAdults: 1 },
+    { id: "apple",       name: "苹果",     kind: "food",     enabled: false, price: 25, fullness: 50,  unlockAdults: 5 },
+    { id: "honey_cake",  name: "蜂蜜蛋糕", kind: "food",     enabled: false, price: 45, fullness: 100, unlockAdults: 15 },
+    { id: "medicine",    name: "药品",     kind: "medicine", enabled: false, price: 30, health: 40,    unlockAdults: 0 },
+    { id: "sweet_grass", name: "甜蜜草",   kind: "breeding", enabled: false, price: 50,                unlockAdults: 0 },
+  ],
+  food: {
+    groundMax: 12,             // 地上最多同时有几份食物
+    eatDelaySeconds: 3,        // 食物分配给动物后几秒吃到
+  },
+
+  // ======================== 产币与收取 ========================
+  coins: {
+    babyMultiplier: 0.5,       // 幼崽产币 = 成年的 50%
+    petMultiplier: 1.1,        // 抚摸（点击动物）后产币 ×1.1
+    petMinutes: 5,             // 抚摸加成持续分钟，可刷新不叠加
+    sickMultiplier: 0.5,       // 生病时产币倍率
+    bagIconAtPercent: 50,      // 钱袋存到容量的百分之几时头顶显示钱袋
+    groundMax: 30,             // 地上最多几枚金币，超出时最早的一枚自动入账
+    dragDropEverySeconds: 0.5, // 拖拽动物时每隔几秒从钱袋掉一枚
+    dragCoinPercent: 5,        // 拖拽掉落面值 = 单次产出的百分之几（至少 1）
+  },
+
+  // ======================== 便便与健康 ========================
+  health: {
+    sickBelow: 50,             // 健康低于此值生病：产币减半、幼崽停止成长
+    stopBelow: 20,             // 健康低于此值停产
+    poopPenaltyAtLeast: 3,     // 名下便便达到几坨开始扣健康
+    poopPenaltyPerMinute: 5,
+    starvingPenaltyPerMinute: 3, // 饱腹为 0 时每分钟扣健康
+    recoverPerMinute: 1,       // 以上都不满足时每分钟回复
+    maxPoopPerAnimal: 5,       // 名下便便达到此数后暂停产便
+    poopCleanReward: 1,        // 点击清理一坨便便的金币奖励
+  },
+
+  // ======================== 离线 ========================
+  offline: {
+    afterSeconds: 60,          // 两次结算间隔超过几秒按离线处理（含休眠）
+    coinEfficiency: 0.5,       // 离线产币效率
+    maxHours: 8,               // 离线产币最多计几小时
+  },
+
+  // ======================== 放归 ========================
+  release: {
+    refundPercent: 50,         // 返还该品种该品质计价的百分之几
+  },
+
+  // ======================== 繁育（完整版） ========================
+  breeding: {
+    durationMinutes: 10,       // 繁育所需分钟
+    parentFatigueMinutes: 30,  // 亲本繁育后多久不能再繁育
+    consumeItem: "sweet_grass",
+    guaranteeChancePercent: 40, // 进入"保底分支"（只抽 ≥ 双亲最高品质）的概率
+    rainbowParentWeightMultiplier: 3, // 双亲之一为彩色时彩色权重倍数
+  },
+
+  // ======================== 设施（完整版） ========================
+  facilities: {
+    upgradePriceMultiplier: 2, // 升级价 = 购买价 × 2^当前等级
+    list: [
+      // 金钱蜂巢：每隔 intervalSeconds 收取一次钱袋已满的动物；数组按等级 Lv1..Lv5
+      { id: "beehive", name: "金钱蜂巢", price: 800,  intervalSeconds: [60, 50, 40, 30, 20] },
+      // 魔法扫帚：每隔 intervalSeconds 自动清一坨便便
+      { id: "broom",   name: "魔法扫帚", price: 1500, intervalSeconds: [90, 75, 60, 45, 30] },
+      // 布谷屋：每隔 intervalSeconds 给饱腹 < feedBelow 的动物撒一份食物（自动扣钱），Lv2 起用更好的已解锁食物
+      { id: "cuckoo",  name: "布谷屋",   price: 3000, intervalSeconds: [300, 300, 300, 300, 300], feedBelow: 50 },
+      // 幸运铃铛：每级把稀有及以上品质的繁育权重各 +rarePercentPerLevel（从普通中扣除）
+      { id: "bell",    name: "幸运铃铛", price: 5000, maxLevel: 3, rarePercentPerLevel: 2 },
+      // 神秘草帘：繁育场所，不占栏位
+      { id: "curtain", name: "神秘草帘", price: 2000, maxLevel: 1 },
+    ],
+  },
+
+  // ======================== 名字池 ========================
+  names: [
+    "团子", "麦麦", "豆包", "糯米", "可乐", "布丁", "饭团", "奶茶", "芝麻", "汤圆",
+    "年糕", "花卷", "小满", "阿福", "栗子", "棉花", "可可", "橘子", "米粒", "土豆",
+  ],
+
+  // ======================== 节奏目标（经济模拟测试用，不影响游戏） ========================
+  targets: {
+    firstAdultWithinMinutes: 10,  // 开局多少分钟内第一只兔子成年
+    buyFoxWithinMinutes: 30,      // 开局多少分钟内买得起狐狸
+    alpacaWithinHours: 72,        // 多少小时内解锁羊驼
+    slotsAtLeastAfter72h: 8,      // 72 小时后栏位至少多少
+  },
+}

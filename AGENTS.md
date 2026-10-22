@@ -6,12 +6,16 @@ DesktopRanch —— 仿《动物栏：桌面牧场》的 macOS 桌面放置游�
 
 | 要做的事 | 先读 |
 |---|---|
-| 实现或调整玩法、数值 | `GDD.md` |
+| 实现或调整玩法规则 | `GDD.md` |
+| 调整数值 | `DesktopRanch/Resources/Data/balance.json5` |
 | 新增文件、跨层调用、改数据流/存档/窗口行为 | `ARCHITECTURE.md` |
 | 引入素材 | `ASSETS_CREDITS.md` |
 
-- 数值调整：先改 `GDD.md`，再同步 `Data/*.json`；两者不一致以 GDD 为准。GDD 数值为我方原创，禁止从原作解包/提取数据或素材。
-- 架构偏离：先改 `ARCHITECTURE.md`（并经用户同意），再写代码。ARCHITECTURE 第十一节的待定问题未确认前不得自行拍板数值。
+- **数值唯一来源是 `DesktopRanch/Resources/Data/balance.json5`**（用户会直接手改）。调数值只改它，不需要同步 GDD；GDD 第三节是设计初值。禁止在代码里硬编码任何游戏数值。所有数值为我方原创，禁止从原作解包/提取数据或素材。
+- 改 `balance.json5` 结构（增删改字段）时：新字段必须带中文注释与单位、使用人类直觉单位（分钟/小时/百分比），同步更新解码层、ConfigValidator、ARCHITECTURE 11.2 分段表，并提升 `version`。
+- 架构偏离：先改 `ARCHITECTURE.md`（并经用户同意），再写代码。GDD 未覆盖的规则不得在代码里自行拍板，先补进 GDD（3.10 节"其他规则"）。
+- 数据结构与 JSON 字段以 ARCHITECTURE 第十一节为准；实施顺序按第十二节逐步提交。
+- 改数值后跑 `EconomySimulationTests`，把未达成的 `targets` 与实际时间报告给用户，由用户决定调数还是调目标。
 
 ## 硬约束（用户已确认，不可变更）
 
@@ -60,20 +64,27 @@ xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch test   # M0.5 �
 | `DesktopRanch/Render/` | SpriteKit 场景、节点、手势识别、状态→节点同步；只做表现 |
 | `DesktopRanch/UI/` | AppKit 浮动面板（商店、详情、设置） |
 | `DesktopRanch/Persistence/` | 存档文件 IO（原子写、备份轮换） |
-| `DesktopRanch/Resources/` | `Data/*.json` 配置、`Assets.xcassets` 素材 |
+| `DesktopRanch/Resources/` | `Data/balance.json5` 全部数值、`Assets.xcassets` 素材 |
 | `GameCore/` | 纯逻辑 framework：模型、配置、引擎、各 System、离线结算、存档编解码与迁移 |
 | `GameCoreTests/` | GameCore 单测 |
 
 ## 开发约定
 
 - 当前进度：M0 完成；下一步 M0.5 工程基建（见 ARCHITECTURE 第十节）。里程碑完成后更新 README 勾选框与性能记录。
-- 交互约定（GDD D5）：左键点击=抚摸/拾取、左键长按拖拽=移动动物（掉币）、右键=详情面板、中键=切换跟随。手势识别在 `Render/Input`，识别结果转为 `GameCommand`。
-- 点击穿透：可交互节点按名称/协议判定（`animal`/`ui`/`pickup`），入口是 `RanchScene.interactiveNode(at:)`；新增可点元素必须走这套判定，禁止按实例引用判定。
+- 交互约定（GDD D5、D8、D9）：左键点击动物=收取钱袋+抚摸、左键点便便=清理、鼠标划过地面金币=拾取、左键长按拖拽=移动动物（从钱袋掉币）、右键动物=打开牧场面板并选中、中键=切换跟随；投喂/用药模式下左键撒食/用药、右键退出。手势识别在 `Render/Input`，识别结果转为 `GameCommand`。
+- 界面结构（GDD D10、ARCHITECTURE 7.1）：右侧小屋（金币牌、快捷食物、展开菜单）、左侧路灯（收起牧场）；动物活动区不含这两块。
+- 点击穿透：靠 `PanelController` 动态切换 `ignoresMouseEvents`，不靠透明像素也不靠 `hitTest`（Metal 渲染下两者都无效）。可交互节点按名称/协议判定（`animal`/`ui`/`pickup`），入口是 `RanchScene.interactiveNode(at:)`；新增可点元素必须走这套判定，禁止按实例引用判定。
 - 复杂 UI 用 AppKit 浮动面板，不要在 120pt 牧场条里用 SKLabel 手搓表单；面板为非激活窗口，不放键盘输入控件。
-- 新增动物/物品/设施：改 JSON + 放素材，不改逻辑代码；若必须改代码，说明 schema 缺什么。
+- 新增动物/物品/设施：改 `balance.json5` + 放素材，不改逻辑代码；若必须改代码，说明配置结构缺什么。
 - 像素素材统一 `filteringMode = .nearest`，走 `PixelScale.unit` 整数倍缩放，节点坐标吸附整数 pt。
 - 代码注释宁缺毋滥，只写非显而易见的"为什么"。UI 文案用中文。
 - 素材入库必须在 `ASSETS_CREDITS.md` 登记；主体只用 Kenney CC0；受限授权素材嵌入分发前先问用户。不得临摹/提取原作美术。
+
+## 版本控制（详见 ARCHITECTURE 第十三节）
+
+- 远端 `origin` 为 GitHub `liuxinNumberOne/DesktopRanch`。日常开发在 `dev`，一步一个提交；`main` 只放里程碑验收通过的版本，合并由用户决定，禁止直接往 `main` 提交。
+- 提交信息中文 + 里程碑前缀，如 `[M1] 新增 GameEngine 产币逻辑`。
+- **只在用户要求时提交或推送**；禁止 force push、改写已推送历史。
 
 ## 协作偏好
 
