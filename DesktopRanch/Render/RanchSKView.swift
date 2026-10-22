@@ -10,6 +10,9 @@ final class RanchSKView: SKView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        isInteractive(at: point) ? self : nil
+        if let ranchScene = scene as? RanchScene, ranchScene.wantsFullMouseCapture {
+            return self
+        }
+        return isInteractive(at: point) ? self : nil
     }
 }

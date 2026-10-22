@@ -1,0 +1,254 @@
+import Foundation
+import GameCore
+import os
+
+/// Render / UI 通过它向 App 层请求打开某个浮动面板；两侧互不引用，由 App 接线。
+enum GameUIRequest: Equatable {
+    case showShop
+    case showPasture(selecting: AnimalID?)
+    case showSettings
+    case welcomeBack(OfflineSummary)
+}
+
+/// 组合根与 GameCore 之间的唯一桥梁：驱动 1s tick、分发命令、广播事件、触发存档与离线结算。
+final class GameSession {
+    enum LoadOutcome {
+        case newGame
+        case loaded
+        case corruptedStartedNew
+    }
+
+    private static let logger = Logger(subsystem: "com.kaixin.DesktopRanch", category: "session")
+
+    let engine: GameEngine
+    let saveStore: SaveStore
+    private(set) var outcome: LoadOutcome
+    private(set) var loadWarning: String?
+    private(set) var pendingOfflineSummary: OfflineSummary?
+    /// Render 用来判断是否需要对账刷新；每次 tick/命令成功都会 +1
+    private(set) var stateRevision: UInt64 = 0
+
+    private let clock: () -> Date
+    private var tickTimer: Timer?
+    private var lastAutosaveAt: Date
+    private var isDirty: Bool
+    private var suppressSaving = false
+
+    var onEvents: (([GameEvent]) -> Void)?
+    var onStateChanged: ((GameState) -> Void)?
+    var onUIRequest: ((GameUIRequest) -> Void)?
+    var onError: ((GameError) -> Void)?
+
+    var state: GameState { engine.state }
+    var config: GameConfig { engine.config }
+    var saveDirectoryURL: URL { saveStore.directory }
+
+    init(config: GameConfig,
+         saveStore: SaveStore,
+         clock: @escaping () -> Date = { Date() },
+         random: RandomSource = SystemRandomSource()) throws {
+        self.saveStore = saveStore
+        self.clock = clock
+        lastAutosaveAt = clock()
+
+        let now = clock()
+        switch saveStore.load() {
+        case let .loaded(file):
+            engine = GameEngine(config: config, state: file.state, random: random)
+            outcome = .loaded
+            isDirty = false
+        case .empty:
+            let state = try NewGameFactory.make(config: config, now: now, random: random)
+            engine = GameEngine(config: config, state: state, random: random)
+            outcome = .newGame
+            isDirty = true
+        case let .corrupted(message):
+            let state = try NewGameFactory.make(config: config, now: now, random: random)
+            engine = GameEngine(config: config, state: state, random: random)
+            outcome = .corruptedStartedNew
+            loadWarning = message
+            isDirty = true
+        }
+
+        let events = engine.settleOffline(now: now)
+        for event in events {
+            if case let .offlineSettled(summary) = event {
+                pendingOfflineSummary = summary
+                isDirty = true
+            }
+        }
+        if eventContainsUnlocks(events) {
+            Self.logger.info("离线期间有新物品解锁")
+        }
+    }
+
+    func start() {
+        if isDirty {
+            saveNow()
+        }
+        if let summary = pendingOfflineSummary {
+            pendingOfflineSummary = nil
+            onUIRequest?(.welcomeBack(summary))
+        }
+        attachTimer()
+    }
+
+    func stop() {
+        tickTimer?.invalidate()
+        tickTimer = nil
+    }
+
+    @discardableResult
+    func send(_ command: GameCommand) -> Result<[GameEvent], GameError> {
+        let result = engine.apply(command, now: logicalNow())
+        switch result {
+        case let .success(events):
+            isDirty = true
+            stateRevision &+= 1
+            broadcast(events)
+            if !eventContainsUnlocks(events) {
+                // 命令改了栏位/金币等，UI 需要立即刷新
+                onStateChanged?(engine.state)
+            }
+            return .success(events)
+        case let .failure(error):
+            Self.logger.error("命令失败：\(String(describing: error), privacy: .public)")
+            onError?(error)
+            return .failure(error)
+        }
+    }
+
+    func saveNow(waitForCompletion: Bool = false) {
+        do {
+            let data = try SaveCodec.encode(engine.state, savedAt: clock())
+            isDirty = false
+            lastAutosaveAt = clock()
+            saveStore.write(data)
+            if waitForCompletion { saveStore.flush() }
+        } catch {
+            Self.logger.error("存档编码失败：\(String(describing: error), privacy: .public)")
+        }
+    }
+
+    func handleWillSleep() {
+        Self.logger.info("系统即将休眠，立即存档")
+        saveNow(waitForCompletion: true)
+        stop()
+    }
+
+    func handleDidWake() {
+        Self.logger.info("系统唤醒，结算离线")
+        let events = engine.settleOffline(now: logicalNow())
+        isDirty = true
+        stateRevision &+= 1
+        broadcast(events)
+        if let summary = pendingOfflineSummary {
+            pendingOfflineSummary = nil
+            onUIRequest?(.welcomeBack(summary))
+        }
+        attachTimer()
+    }
+
+    func handleWillTerminate() {
+        guard !suppressSaving else { return }
+        saveNow(waitForCompletion: true)
+    }
+
+    #if DEBUG
+    /// 调试菜单"重新加载配置"：替换规则配置但保留存档状态。
+    func replaceConfig(_ newConfig: GameConfig) {
+        engine.replaceConfig(newConfig)
+        isDirty = true
+        stateRevision &+= 1
+        onStateChanged?(engine.state)
+    }
+
+    // MARK: - 调试
+
+    func debugAddCoins(_ amount: Int) {
+        engine.debugAddCoins(amount)
+        isDirty = true
+        stateRevision &+= 1
+        onStateChanged?(engine.state)
+    }
+
+    func resetSaveForDebug() {
+        suppressSaving = true
+        stop()
+        saveStore.reset()
+        Self.logger.info("调试：已重置存档")
+    }
+
+    func debugSimulateOffline(hours: Double) {
+        let events = engine.debugSimulateOffline(hours: hours, now: logicalNow())
+        isDirty = true
+        stateRevision &+= 1
+        broadcast(events)
+        if let summary = pendingOfflineSummary {
+            pendingOfflineSummary = nil
+            onUIRequest?(.welcomeBack(summary))
+        }
+        onStateChanged?(engine.state)
+    }
+    #endif
+
+    // MARK: - 内部
+
+    private func attachTimer() {
+        guard tickTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            self?.handleTick()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        tickTimer = timer
+    }
+
+    private func handleTick() {
+        let now = logicalNow()
+        let gap = now.timeIntervalSince(engine.state.lastTickAt)
+        let events: [GameEvent]
+        if gap > engine.config.offline.afterSeconds {
+            // 休眠/挂起通知漏掉时兜底：大间隔按离线口径结算，避免在线全速补算
+            Self.logger.info("tick 间隔 \(Int(gap))s 超过离线阈值，按离线结算")
+            events = engine.settleOffline(now: now)
+            if let summary = pendingOfflineSummary {
+                pendingOfflineSummary = nil
+                onUIRequest?(.welcomeBack(summary))
+            }
+        } else {
+            events = engine.tick(now: now)
+        }
+        isDirty = true
+        stateRevision &+= 1
+        broadcast(events)
+        onStateChanged?(engine.state)
+
+        if clock().timeIntervalSince(lastAutosaveAt) >= 30 {
+            saveNow()
+        }
+    }
+
+    private func logicalNow() -> Date {
+        clock()
+    }
+
+    private func broadcast(_ events: [GameEvent]) {
+        guard !events.isEmpty else { return }
+        for event in events {
+            if case let .offlineSettled(summary) = event {
+                pendingOfflineSummary = summary
+            }
+        }
+        if eventContainsUnlocks(events) {
+            onStateChanged?(engine.state)
+        }
+        onEvents?(events)
+    }
+
+    private func eventContainsUnlocks(_ events: [GameEvent]) -> Bool {
+        events.contains { event in
+            if case .unlocksChanged = event { return true }
+            return false
+        }
+    }
+}

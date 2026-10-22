@@ -331,7 +331,7 @@ xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch test   # 单元�
 |---|---|---|
 | M0 技术验证 ✅ | 透明置顶条 + 占位精灵 + 点击穿透 + 菜单栏 | 已完成 |
 | M0.5 工程基建 ✅ | 补 `.gitignore`；新增 GameCore framework 与 GameCoreTests target 并加入共享 scheme；穿透判定改为按名称/协议；隐藏/遮挡时暂停渲染；屏幕参数变化重排 | `build` 与 `test` 均通过；隐藏牧场后 CPU 0.0%；多屏/Dock 重排待肉眼确认 |
-| M1 核心循环 | GameCore 模型/引擎/饱腹投喂/成长/钱袋产币/栏位/离线结算/存档；Data JSON（兔子、小猫、狐狸）；小屋 HUD、输入模式、WorldPresenter、动物行为；商店/牧场/欢迎回来面板；调试菜单 | GDD M1 验收 + GameCore 单测覆盖上述系统 + 重启不丢档 |
+| M1 核心循环 ✅ | GameCore 模型/引擎/饱腹投喂/成长/钱袋产币/栏位/离线结算/存档；Data JSON（兔子、小猫、狐狸）；小屋 HUD、输入模式、WorldPresenter、动物行为；商店/牧场/欢迎回来面板；调试菜单 | GDD M1 验收通过（用户实机确认）+ 63 个单测 + 重启不丢档 |
 | M2 照料与互动 + 素材（= 基础版 v1.0） | 便便/健康/药品、拖拽掉币、中键跟随、路灯收起、设置面板基础项；鹦鹉/羊驼；SpriteCatalog + 正式素材 | GDD M2 验收 |
 | M3 扩展 | 繁育、设施、装饰；ScreenLayout 支持多屏与贴边/长度调节 | GDD M3 验收 |
 | M4 打磨与打包 | 音效、设置面板（UserDefaults）、登录项引导、Universal Release 打包脚本 | 在一台 Intel/macOS 12 机器上实测可运行 |

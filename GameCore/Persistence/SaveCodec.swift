@@ -1,0 +1,115 @@
+import Foundation
+
+public struct SaveFile: Codable, Equatable {
+    public let schemaVersion: Int
+    public let savedAt: Date
+    public let state: GameState
+
+    public init(schemaVersion: Int, savedAt: Date, state: GameState) {
+        self.schemaVersion = schemaVersion
+        self.savedAt = savedAt
+        self.state = state
+    }
+}
+
+public enum SaveError: Error, Equatable, CustomStringConvertible {
+    case unsupportedSchemaVersion(Int)
+    case malformed(String)
+
+    public var description: String {
+        switch self {
+        case let .unsupportedSchemaVersion(version):
+            return "存档 schemaVersion \(version) 不受支持（当前 \(SaveCodec.currentSchemaVersion)）"
+        case let .malformed(message):
+            return message
+        }
+    }
+}
+
+/// 纯函数式存档编解码：不碰文件系统，写入/备份由 App 层 Persistence 负责。
+/// 日期统一 ISO8601（带毫秒），方便人读与排障。
+public enum SaveCodec {
+    public static let currentSchemaVersion = 1
+
+    public static func encode(_ state: GameState, savedAt: Date) throws -> Data {
+        let file = SaveFile(schemaVersion: currentSchemaVersion, savedAt: savedAt, state: state)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(iso8601String(from: date))
+        }
+        return try encoder.encode(file)
+    }
+
+    public static func decode(_ data: Data) throws -> SaveFile {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let string = try container.decode(String.self)
+            guard let date = parseISO8601(string) else {
+                throw SaveError.malformed("无法解析日期 \(string)")
+            }
+            return date
+        }
+
+        struct Header: Decodable {
+            let schemaVersion: Int
+        }
+
+        do {
+            let header = try decoder.decode(Header.self, from: data)
+            guard header.schemaVersion == currentSchemaVersion else {
+                // 未来版本升级后在此按版本逐级迁移
+                throw SaveError.unsupportedSchemaVersion(header.schemaVersion)
+            }
+            return try decoder.decode(SaveFile.self, from: data)
+        } catch let error as SaveError {
+            throw error
+        } catch {
+            throw SaveError.malformed("存档解析失败：\(describe(error))")
+        }
+    }
+
+    private static func iso8601String(from date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
+    }
+
+    private static func parseISO8601(_ string: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: string)
+    }
+
+    private static func describe(_ error: Error) -> String {
+        guard let decodingError = error as? DecodingError else {
+            return String(describing: error)
+        }
+        switch decodingError {
+        case let .keyNotFound(key, context):
+            return "缺少字段 \(path(context.codingPath + [key]))"
+        case let .typeMismatch(_, context):
+            return "字段类型错误 \(path(context.codingPath))"
+        case let .valueNotFound(_, context):
+            return "字段缺失 \(path(context.codingPath))"
+        case let .dataCorrupted(context):
+            return "格式错误 \(path(context.codingPath))：\(context.debugDescription)"
+        @unknown default:
+            return String(describing: error)
+        }
+    }
+
+    private static func path(_ keys: [CodingKey]) -> String {
+        var result = ""
+        for key in keys {
+            if let index = key.intValue {
+                result += "[\(index)]"
+            } else {
+                result += result.isEmpty ? key.stringValue : ".\(key.stringValue)"
+            }
+        }
+        return result.isEmpty ? "(根)" : result
+    }
+}

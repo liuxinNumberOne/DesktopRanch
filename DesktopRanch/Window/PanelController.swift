@@ -1,22 +1,35 @@
 import AppKit
+import GameCore
 import SpriteKit
 import os
 
 final class PanelController {
     private static let logger = Logger(subsystem: "com.kaixin.DesktopRanch", category: "render")
 
+    private let session: GameSession
     private let panel: RanchPanel
     private let skView: RanchSKView
     private let scene: RanchScene
     private var passthroughTimer: Timer?
+    private var feedingTimer: Timer?
+    private var escMonitor: Any?
+    private var isFeedingCursorPushed = false
+    private var lastPickup: (itemID: GroundItemID, at: Date)?
+    private var lastMouseLocation: NSPoint?
+    private var lastInteractionAt = Date()
+    private var currentFrameRate = 30
+    /// 牧场隐藏时由 App 层接上存档等副作用
+    var onHide: (() -> Void)?
+
     private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     private var isSystemAsleep = false
     private var isScreenLocked = false
 
-    init() {
+    init(session: GameSession) {
+        self.session = session
         let rect = ScreenLayout.stripRect(on: ScreenLayout.targetScreen)
 
-        scene = RanchScene(size: rect.size)
+        scene = RanchScene(size: rect.size, session: session)
         scene.scaleMode = .resizeFill
         scene.backgroundColor = .clear
 
@@ -30,23 +43,32 @@ final class PanelController {
         panel.contentView = skView
         panel.ignoresMouseEvents = true
 
+        scene.ranchDelegate = self
         observeSystemEvents()
+        installEscapeMonitor()
     }
 
     deinit {
         for observer in observers {
             observer.center.removeObserver(observer.token)
         }
+        if let escMonitor {
+            NSEvent.removeMonitor(escMonitor)
+        }
+        popFeedingCursorIfNeeded()
     }
 
     func show() {
         applyScreenLayout()
         panel.orderFrontRegardless()
+        markInteraction()
         updateRenderingState()
         startPassthroughTracking()
     }
 
     func hide() {
+        exitFeedingMode()
+        onHide?()
         panel.orderOut(nil)
         stopPassthroughTracking()
         updateRenderingState()
@@ -59,6 +81,69 @@ final class PanelController {
             show()
         }
     }
+
+    // MARK: - 投喂模式
+
+    private func enterFeedingMode(itemID: String) {
+        guard let item = session.config.item(id: itemID), item.kind == .food,
+              item.enabled, session.engine.isItemUnlocked(item) else {
+            scene.showToast("该食物尚未解锁")
+            return
+        }
+        scene.house?.setMenuExpanded(false)
+        scene.setInputMode(.feeding(itemID: itemID))
+        markInteraction()
+        panel.ignoresMouseEvents = false
+        pushFeedingCursorIfNeeded()
+        resetFeedingTimer()
+        Self.logger.info("进入投喂模式：\(itemID, privacy: .public)")
+    }
+
+    private func exitFeedingMode() {
+        guard case .feeding = scene.inputMode else { return }
+        scene.setInputMode(.normal)
+        stopFeedingTimer()
+        popFeedingCursorIfNeeded()
+        updatePassthrough()
+        Self.logger.info("退出投喂模式")
+    }
+
+    private func resetFeedingTimer() {
+        feedingTimer?.invalidate()
+        let timer = Timer(timeInterval: 10, repeats: false) { [weak self] _ in
+            self?.exitFeedingMode()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        feedingTimer = timer
+    }
+
+    private func stopFeedingTimer() {
+        feedingTimer?.invalidate()
+        feedingTimer = nil
+    }
+
+    private func pushFeedingCursorIfNeeded() {
+        guard !isFeedingCursorPushed else { return }
+        NSCursor.crosshair.push()
+        isFeedingCursorPushed = true
+    }
+
+    private func popFeedingCursorIfNeeded() {
+        guard isFeedingCursorPushed else { return }
+        NSCursor.pop()
+        isFeedingCursorPushed = false
+    }
+
+    private func installEscapeMonitor() {
+        escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.keyCode == 53 else { return event } // Esc
+            guard let self, case .feeding = self.scene.inputMode else { return event }
+            self.exitFeedingMode()
+            return nil
+        }
+    }
+
+    // MARK: - 穿透轮询
 
     /// 轮询而非监听 mouseMoved：鼠标静止时动物也可能走到光标下或走开。
     private func startPassthroughTracking() {
@@ -81,15 +166,67 @@ final class PanelController {
         if !panel.ignoresMouseEvents && NSEvent.pressedMouseButtons != 0 { return }
 
         let mouse = NSEvent.mouseLocation
-        var interactive = false
-        if panel.frame.contains(mouse) {
-            let windowPoint = panel.convertPoint(fromScreen: mouse)
-            interactive = skView.isInteractive(at: skView.convert(windowPoint, from: nil))
+        if let lastMouseLocation,
+           abs(mouse.x - lastMouseLocation.x) > 1 || abs(mouse.y - lastMouseLocation.y) > 1 {
+            markInteraction()
         }
+        lastMouseLocation = mouse
+        updateFrameRate()
+
+        let inside = panel.frame.contains(mouse)
+
+        if scene.wantsFullMouseCapture {
+            if panel.ignoresMouseEvents == inside {
+                panel.ignoresMouseEvents = !inside
+            }
+            return
+        }
+
+        guard inside else {
+            if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
+            return
+        }
+
+        let windowPoint = panel.convertPoint(fromScreen: mouse)
+        let viewPoint = skView.convert(windowPoint, from: nil)
+
+        if let itemID = scene.pickupItemID(at: viewPoint), shouldAttemptPickup(itemID) {
+            _ = session.send(.pickUp(itemID))
+            return
+        }
+
+        let interactive = skView.isInteractive(at: viewPoint)
         if panel.ignoresMouseEvents == interactive {
             panel.ignoresMouseEvents = !interactive
         }
     }
+
+    private func markInteraction() {
+        lastInteractionAt = Date()
+    }
+
+    /// 空闲超过 10s 降到 15fps；投喂模式保持 30fps，避免光标/撒食反馈发滞。
+    private func updateFrameRate() {
+        let target: Int
+        if scene.wantsFullMouseCapture {
+            target = 30
+        } else {
+            target = Date().timeIntervalSince(lastInteractionAt) > 10 ? 15 : 30
+        }
+        guard currentFrameRate != target else { return }
+        currentFrameRate = target
+        skView.preferredFramesPerSecond = target
+    }
+
+    private func shouldAttemptPickup(_ itemID: GroundItemID) -> Bool {
+        if let lastPickup, lastPickup.itemID == itemID, Date().timeIntervalSince(lastPickup.at) < 1 {
+            return false
+        }
+        lastPickup = (itemID, Date())
+        return true
+    }
+
+    // MARK: - 屏幕与系统事件
 
     private func applyScreenLayout() {
         let rect = ScreenLayout.stripRect(on: ScreenLayout.targetScreen)
@@ -151,6 +288,10 @@ final class PanelController {
             || isSystemAsleep
             || isScreenLocked
 
+        if shouldPause {
+            exitFeedingMode()
+        }
+
         if skView.isPaused != shouldPause {
             skView.isPaused = shouldPause
             if shouldPause {
@@ -165,5 +306,34 @@ final class PanelController {
         } else if panel.isVisible {
             startPassthroughTracking()
         }
+    }
+}
+
+extension PanelController: RanchSceneDelegate {
+    func ranchScene(_ scene: RanchScene, requestedUI request: GameUIRequest) {
+        exitFeedingMode()
+        session.onUIRequest?(request)
+    }
+
+    func ranchScene(_ scene: RanchScene, requestedFeedingWith itemID: String) {
+        enterFeedingMode(itemID: itemID)
+    }
+
+    func ranchScene(_ scene: RanchScene, didDropFood itemID: String, at point: CGPoint) {
+        switch session.send(.dropFood(itemID: itemID)) {
+        case .success:
+            scene.prepareFoodSpawn(at: point)
+        case let .failure(error):
+            scene.showToast(error.description)
+        }
+        resetFeedingTimer()
+    }
+
+    func ranchSceneRequestedExitFeeding(_ scene: RanchScene) {
+        exitFeedingMode()
+    }
+
+    func ranchScene(_ scene: RanchScene, showToast message: String) {
+        scene.showToast(message)
     }
 }

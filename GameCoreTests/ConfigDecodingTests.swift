@@ -1,0 +1,77 @@
+import XCTest
+@testable import GameCore
+
+final class ConfigDecodingTests: XCTestCase {
+    func testRealBalanceFileDecodes() throws {
+        let config = try GameConfigDecoder.decode(TestBalance.data())
+
+        XCTAssertEqual(config.version, 1)
+        XCTAssertEqual(config.start.wallet, 100)
+        XCTAssertEqual(config.start.giftAnimalID, "rabbit")
+        XCTAssertEqual(config.start.quickFoodID, "carrot")
+        XCTAssertEqual(config.slots.initial, 4)
+        XCTAssertEqual(config.maxSlots, 12)
+        XCTAssertEqual(config.animals.count, 8)
+        XCTAssertEqual(config.enabledAnimals.map(\.id), ["rabbit", "cat", "fox"])
+
+        let rabbit = try XCTUnwrap(config.animal(id: "rabbit"))
+        XCTAssertEqual(rabbit.growthSeconds, 600, accuracy: 0.0001)
+        XCTAssertEqual(rabbit.coinAmount, 5)
+        XCTAssertEqual(rabbit.coinEverySeconds, 30)
+        XCTAssertEqual(rabbit.bagPayouts, 10)
+        XCTAssertEqual(rabbit.poopIntervalSeconds, 240...360)
+        XCTAssertEqual(rabbit.movement, .hop)
+        XCTAssertEqual(rabbit.adultPixels, 14)
+        XCTAssertEqual(rabbit.babyPixels, 10)
+
+        XCTAssertEqual(config.fullness.decayPerSecond, 100.0 / 7200.0, accuracy: 1e-12)
+        XCTAssertEqual(config.coins.petSeconds, 300)
+        XCTAssertEqual(config.offline.maxSeconds, 28_800)
+        XCTAssertEqual(config.offline.afterSeconds, 60)
+        XCTAssertEqual(config.breeding.durationSeconds, 600)
+        XCTAssertEqual(config.breeding.parentFatigueSeconds, 1800)
+        XCTAssertEqual(config.release.refundPercent, 50)
+
+        XCTAssertEqual(config.items.count, 6)
+        let carrot = try XCTUnwrap(config.item(id: "carrot"))
+        XCTAssertEqual(carrot.kind, .food)
+        XCTAssertEqual(carrot.fullness, 8)
+        XCTAssertNil(carrot.health)
+        let medicine = try XCTUnwrap(config.item(id: "medicine"))
+        XCTAssertEqual(medicine.kind, .medicine)
+        XCTAssertEqual(medicine.health, 40)
+
+        XCTAssertEqual(config.quality.tiers.count, 5)
+        XCTAssertEqual(config.tier(for: .common)?.coinMultiplier, 1.0)
+        XCTAssertEqual(config.tier(for: .rainbow)?.coinMultiplier, 3.0)
+        XCTAssertEqual(config.quality.priceBase, 2.5)
+
+        XCTAssertEqual(config.names.count, 20)
+        XCTAssertEqual(config.targets.firstAdultWithinMinutes, 10)
+        XCTAssertEqual(config.targets.slotsAtLeastAfter72h, 8)
+    }
+
+    func testUnsupportedVersionIsRejected() throws {
+        let text = try TestBalance.text()
+        let mutated = replace(text, "version: 1,", with: "version: 2,")
+        XCTAssertThrowsError(try GameConfigDecoder.decode(Data(mutated.utf8))) { error in
+            XCTAssertEqual(error as? ConfigError, .unsupportedVersion(2))
+        }
+    }
+
+    func testMissingFieldReportsJsonPath() throws {
+        let text = try TestBalance.text()
+        let mutated = replace(text, "growthMinutes: 10,", with: "")
+        XCTAssertThrowsError(try GameConfigDecoder.decode(Data(mutated.utf8))) { error in
+            guard case let ConfigError.malformed(message) = error else {
+                return XCTFail("期望 malformed，实际 \(error)")
+            }
+            XCTAssertTrue(message.contains("animals[0].growthMinutes"), message)
+        }
+    }
+
+    private func replace(_ text: String, _ target: String, with replacement: String) -> String {
+        XCTAssertTrue(text.contains(target), "测试替换目标不存在：\(target)")
+        return text.replacingOccurrences(of: target, with: replacement)
+    }
+}

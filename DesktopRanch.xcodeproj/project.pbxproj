@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		AA000000000000000000003B /* GameCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000020 /* GameCore.framework */; };
+		AA0000000000000000000040 /* GameCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000020 /* GameCore.framework */; };
+		AA0000000000000000000041 /* GameCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000020 /* GameCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -18,7 +20,28 @@
 			remoteGlobalIDString = AA0000000000000000000022;
 			remoteInfo = GameCore;
 		};
+		AA0000000000000000000043 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000000000000000000006 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA0000000000000000000022;
+			remoteInfo = GameCore;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		AA0000000000000000000042 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				AA0000000000000000000041 /* GameCore.framework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		AA0000000000000000000001 /* DesktopRanch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DesktopRanch.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -37,6 +60,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA0000000000000000000040 /* GameCore.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -88,10 +112,12 @@
 				AA0000000000000000000007 /* Sources */,
 				AA0000000000000000000008 /* Frameworks */,
 				AA0000000000000000000009 /* Resources */,
+				AA0000000000000000000042 /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				AA0000000000000000000044 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AA0000000000000000000002 /* DesktopRanch */,
@@ -238,6 +264,11 @@
 			isa = PBXTargetDependency;
 			target = AA0000000000000000000022 /* GameCore */;
 			targetProxy = AA0000000000000000000039 /* PBXContainerItemProxy */;
+		};
+		AA0000000000000000000044 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA0000000000000000000022 /* GameCore */;
+			targetProxy = AA0000000000000000000043 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 

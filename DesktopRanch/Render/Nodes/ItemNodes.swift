@@ -1,0 +1,82 @@
+import SpriteKit
+import GameCore
+
+final class CoinNode: SKSpriteNode {
+    let itemID: GroundItemID
+    let value: Int
+
+    init(itemID: GroundItemID, value: Int, size: CGFloat = 3 * PixelScale.unit) {
+        self.itemID = itemID
+        self.value = value
+        let texture = PixelScale.placeholderTexture(color: .systemYellow, pixelSize: Int(size / PixelScale.unit))
+        super.init(texture: texture, color: .clear, size: CGSize(width: size, height: size))
+        name = "pickup"
+        zPosition = 15
+    }
+
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
+final class FoodNode: SKSpriteNode {
+    let itemID: GroundItemID
+
+    init(itemID: GroundItemID, color: NSColor, size: CGFloat = 2.5 * PixelScale.unit) {
+        self.itemID = itemID
+        let texture = PixelScale.placeholderTexture(color: color, pixelSize: Int(size / PixelScale.unit))
+        super.init(texture: texture, color: .clear, size: CGSize(width: size, height: size))
+        name = "food"
+        zPosition = 5
+    }
+
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
+final class BubbleNode: SKLabelNode {
+    init(text: String, color: NSColor) {
+        super.init()
+        self.text = text
+        fontName = "PingFang SC"
+        fontSize = 9
+        fontColor = color
+        verticalAlignmentMode = .bottom
+        horizontalAlignmentMode = .center
+        zPosition = 20
+        name = "bubble"
+    }
+
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
+final class ToastNode: SKLabelNode {
+    init(message: String) {
+        super.init()
+        text = message
+        fontName = "PingFang SC"
+        fontSize = 11
+        fontColor = .white
+        verticalAlignmentMode = .center
+        horizontalAlignmentMode = .center
+        zPosition = 200
+    }
+
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func show(in scene: SKScene, at point: CGPoint, duration: TimeInterval = 1.6) {
+        position = point
+        scene.addChild(self)
+        run(.sequence([
+            .fadeIn(withDuration: 0.12),
+            .wait(forDuration: duration),
+            .fadeOut(withDuration: 0.3),
+            .removeFromParent(),
+        ]))
+    }
+}
