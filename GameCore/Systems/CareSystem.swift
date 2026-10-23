@@ -93,6 +93,51 @@ public enum CareSystem {
         return .success([.walletChanged, .animalStatusChanged(animalID)])
     }
 
+    /// 一键治疗：每只生病动物连续用药，直到健康回到生病线以上，或金币不够下一剂。
+    public static func treatAllSick(config: GameConfig,
+                                    state: inout GameState,
+                                    itemID: String) -> Result<[GameEvent], GameError> {
+        guard let item = config.item(id: itemID) else {
+            return .failure(.unknownItem(itemID))
+        }
+        guard item.kind == .medicine else {
+            return .failure(.itemNotMedicine(itemID))
+        }
+        guard item.enabled, UnlockSystem.isItemUnlocked(item, state: state) else {
+            return .failure(.itemNotUnlocked(itemID))
+        }
+
+        let targets = state.animals.filter { isSick(config: config, animal: $0) }.map(\.id)
+        guard !targets.isEmpty else {
+            return .failure(.noSickAnimals)
+        }
+
+        let dose = item.health ?? 0
+        var events: [GameEvent] = []
+        var treatedAnyone = false
+        for animalID in targets {
+            while let index = state.animals.firstIndex(where: { $0.id == animalID }),
+                  isSick(config: config, animal: state.animals[index]) {
+                guard state.wallet >= item.price else {
+                    if !treatedAnyone {
+                        return .failure(.notEnoughCoins(required: item.price, current: state.wallet))
+                    }
+                    return .success(events)
+                }
+                state.wallet -= item.price
+                state.animals[index].health = min(100, state.animals[index].health + dose)
+                if !events.contains(.walletChanged) {
+                    events.append(.walletChanged)
+                }
+                if !events.contains(.animalStatusChanged(animalID)) {
+                    events.append(.animalStatusChanged(animalID))
+                }
+                treatedAnyone = true
+            }
+        }
+        return .success(events)
+    }
+
     /// 清理便便：移除并给奖励。
     public static func cleanPoop(config: GameConfig,
                                  state: inout GameState,

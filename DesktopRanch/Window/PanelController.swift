@@ -103,9 +103,6 @@ final class PanelController {
             mode = .feeding(itemID: itemID)
         case .medicine:
             mode = .medicine(itemID: itemID)
-        case .breeding:
-            scene.showToast("繁育消耗品请在牧场面板使用")
-            return
         }
 
         scene.house?.setMenuExpanded(false)

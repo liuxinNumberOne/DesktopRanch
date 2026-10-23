@@ -25,7 +25,6 @@ public struct GameConfig: Equatable {
         public let stars: Int
         public let coinMultiplier: Double
         public let purchasable: Bool
-        public let breedWeight: Double
     }
 
     public struct Animal: Equatable {
@@ -65,7 +64,6 @@ public struct GameConfig: Equatable {
     public enum ItemKind: String, CaseIterable, Equatable {
         case food
         case medicine
-        case breeding
     }
 
     public struct Item: Equatable {
@@ -116,14 +114,6 @@ public struct GameConfig: Equatable {
         public let refundPercent: Double
     }
 
-    public struct Breeding: Equatable {
-        public let durationSeconds: Double
-        public let parentFatigueSeconds: Double
-        public let consumeItemID: String
-        public let guaranteeChancePercent: Double
-        public let rainbowParentWeightMultiplier: Double
-    }
-
     public struct Facilities: Equatable {
         public struct Facility: Equatable {
             public let id: String
@@ -158,7 +148,6 @@ public struct GameConfig: Equatable {
     public let health: Health
     public let offline: Offline
     public let release: Release
-    public let breeding: Breeding
     public let facilities: Facilities
     public let names: [String]
     public let targets: Targets
@@ -177,6 +166,10 @@ public struct GameConfig: Equatable {
 
     public func item(id: String) -> Item? {
         items.first { $0.id == id }
+    }
+
+    public func facility(id: String) -> Facilities.Facility? {
+        facilities.list.first { $0.id == id }
     }
 
     public func tier(for quality: Quality) -> Tier? {

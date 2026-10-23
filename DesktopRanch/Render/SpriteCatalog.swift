@@ -29,6 +29,11 @@ enum SpriteCatalog {
         texture(named: name, preferredAtlas: uiAtlas)
     }
 
+    /// 地面设施图标：`facility_beehive` / `facility_broom` / `facility_cuckoo`
+    static func facility(_ facilityID: String) -> SKTexture? {
+        texture(named: "facility_\(facilityID)", preferredAtlas: uiAtlas)
+    }
+
     static func food(itemID: String) -> SKTexture? {
         texture(named: "food_\(itemID)", preferredAtlas: uiAtlas)
     }

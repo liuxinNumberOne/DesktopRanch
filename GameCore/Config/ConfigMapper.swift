@@ -11,8 +11,7 @@ enum ConfigMapper {
                                    name: tier.name,
                                    stars: tier.stars,
                                    coinMultiplier: tier.coinMultiplier,
-                                   purchasable: tier.purchasable,
-                                   breedWeight: tier.breedWeight)
+                                   purchasable: tier.purchasable)
         }
 
         let animals = try document.animals.map { animal -> GameConfig.Animal in
@@ -100,11 +99,6 @@ enum ConfigMapper {
                                         coinEfficiency: document.offline.coinEfficiency,
                                         maxSeconds: document.offline.maxHours * 3600),
             release: GameConfig.Release(refundPercent: document.release.refundPercent),
-            breeding: GameConfig.Breeding(durationSeconds: document.breeding.durationMinutes * 60,
-                                          parentFatigueSeconds: document.breeding.parentFatigueMinutes * 60,
-                                          consumeItemID: document.breeding.consumeItem,
-                                          guaranteeChancePercent: document.breeding.guaranteeChancePercent,
-                                          rainbowParentWeightMultiplier: document.breeding.rainbowParentWeightMultiplier),
             facilities: GameConfig.Facilities(upgradePriceMultiplier: document.facilities.upgradePriceMultiplier,
                                               list: facilities),
             names: document.names,

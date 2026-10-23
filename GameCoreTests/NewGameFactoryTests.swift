@@ -16,7 +16,6 @@ final class NewGameFactoryTests: XCTestCase {
         XCTAssertEqual(state.lastTickAt, fixedNow)
         XCTAssertTrue(state.groundItems.isEmpty)
         XCTAssertTrue(state.facilities.isEmpty)
-        XCTAssertNil(state.breeding)
         XCTAssertEqual(state.nextEntityID, 2)
 
         let animal = try XCTUnwrap(state.animals.first)

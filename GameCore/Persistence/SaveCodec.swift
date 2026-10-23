@@ -29,7 +29,8 @@ public enum SaveError: Error, Equatable, CustomStringConvertible {
 /// 纯函数式存档编解码：不碰文件系统，写入/备份由 App 层 Persistence 负责。
 /// 日期统一 ISO8601（带毫秒），方便人读与排障。
 public enum SaveCodec {
-    public static let currentSchemaVersion = 1
+    /// v2：移除繁育（GameState.breeding / AnimalState.breedFatigueUntil）
+    public static let currentSchemaVersion = 2
 
     public static func encode(_ state: GameState, savedAt: Date) throws -> Data {
         let file = SaveFile(schemaVersion: currentSchemaVersion, savedAt: savedAt, state: state)
@@ -59,16 +60,52 @@ public enum SaveCodec {
 
         do {
             let header = try decoder.decode(Header.self, from: data)
-            guard header.schemaVersion == currentSchemaVersion else {
-                // 未来版本升级后在此按版本逐级迁移
+            guard header.schemaVersion <= currentSchemaVersion else {
                 throw SaveError.unsupportedSchemaVersion(header.schemaVersion)
             }
-            return try decoder.decode(SaveFile.self, from: data)
+            let payload = header.schemaVersion == currentSchemaVersion
+                ? data
+                : try migrate(data, from: header.schemaVersion)
+            return try decoder.decode(SaveFile.self, from: payload)
         } catch let error as SaveError {
             throw error
         } catch {
             throw SaveError.malformed("存档解析失败：\(describe(error))")
         }
+    }
+
+    /// 逐级迁移：把旧版存档 JSON 升级到当前 schemaVersion。
+    /// v1 → v2：删除已移除的繁育字段（JSONDecoder 本身会忽略未知键，这里显式清掉以保持存档干净）。
+    private static func migrate(_ data: Data, from version: Int) throws -> Data {
+        guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw SaveError.malformed("存档不是 JSON 对象")
+        }
+
+        var current = version
+        while current < currentSchemaVersion {
+            switch current {
+            case 1:
+                removeLegacyBreedingKeys(from: &object)
+                current = 2
+            default:
+                throw SaveError.unsupportedSchemaVersion(current)
+            }
+        }
+
+        object["schemaVersion"] = currentSchemaVersion
+        return try JSONSerialization.data(withJSONObject: object)
+    }
+
+    private static func removeLegacyBreedingKeys(from object: inout [String: Any]) {
+        guard var state = object["state"] as? [String: Any] else { return }
+        state.removeValue(forKey: "breeding")
+        if var animals = state["animals"] as? [[String: Any]] {
+            for index in animals.indices {
+                animals[index].removeValue(forKey: "breedFatigueUntil")
+            }
+            state["animals"] = animals
+        }
+        object["state"] = state
     }
 
     private static func iso8601String(from date: Date) -> String {

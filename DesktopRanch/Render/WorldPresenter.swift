@@ -9,6 +9,7 @@ final class WorldPresenter {
     private var animalScale: CGFloat = 1
     private var isCleanMode = false
     private var itemNodes: [GroundItemID: SKNode] = [:]
+    private var facilityNodes: [String: FacilityNode] = [:]
     private var pendingFoodPosition: CGPoint?
 
     init(session: GameSession) {
@@ -74,6 +75,7 @@ final class WorldPresenter {
 
         syncAnimals(state: state, bounds: bounds, groundY: groundY, now: now)
         syncItems(state: state, bounds: bounds, groundY: groundY)
+        syncFacilities(state: state, bounds: bounds, groundY: groundY)
     }
 
     /// 行为计时每帧推进；节点对账只在 GameSession.stateRevision 变化时做。
@@ -133,6 +135,32 @@ final class WorldPresenter {
             node.isHidden = isCleanMode
             itemNodes[item.id] = node
             scene.worldRoot.addChild(node)
+        }
+    }
+
+    /// 设施按 id 排序后固定排在地面几处，动物从前面走过（GDD 3.8）
+    private func syncFacilities(state: GameState, bounds: CGRect, groundY: CGFloat) {
+        guard let scene else { return }
+        let owned = state.facilities.keys.sorted()
+        for (id, node) in facilityNodes where !owned.contains(id) {
+            node.removeFromParent()
+            facilityNodes.removeValue(forKey: id)
+        }
+
+        let size = CGFloat(16) * PixelScale.unit
+        for (index, id) in owned.enumerated() {
+            let node: FacilityNode
+            if let existing = facilityNodes[id] {
+                node = existing
+            } else {
+                node = FacilityNode(facilityID: id, displaySize: size)
+                facilityNodes[id] = node
+                scene.worldRoot.addChild(node)
+            }
+            node.apply(level: state.facilities[id]?.level ?? 1)
+            let fraction = 0.2 + 0.18 * CGFloat(index)
+            let x = bounds.minX + bounds.width * min(fraction, 0.85)
+            node.place(groundY: groundY, x: x)
         }
     }
 

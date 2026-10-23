@@ -21,7 +21,6 @@ struct BalanceDocument: Decodable {
             let stars: Int
             let coinMultiplier: Double
             let purchasable: Bool
-            let breedWeight: Double
         }
 
         let priceBase: Double
@@ -104,14 +103,6 @@ struct BalanceDocument: Decodable {
         let refundPercent: Double
     }
 
-    struct Breeding: Decodable {
-        let durationMinutes: Double
-        let parentFatigueMinutes: Double
-        let consumeItem: String
-        let guaranteeChancePercent: Double
-        let rainbowParentWeightMultiplier: Double
-    }
-
     struct FacilitiesSection: Decodable {
         struct Facility: Decodable {
             let id: String
@@ -146,7 +137,6 @@ struct BalanceDocument: Decodable {
     let health: Health
     let offline: Offline
     let release: Release
-    let breeding: Breeding
     let facilities: FacilitiesSection
     let names: [String]
     let targets: Targets

@@ -1,0 +1,220 @@
+import XCTest
+@testable import GameCore
+
+final class FacilitySystemTests: XCTestCase {
+    private let start = EngineTestSupport.now
+
+    // MARK: - 购买与升级
+
+    func testPurchaseFacilityDeductsPriceAndStartsTimer() throws {
+        let engine = try makeEngine(wallet: 1_000)
+
+        let events = try engine.apply(.buyFacility(facilityID: "beehive"), now: start).get()
+
+        XCTAssertEqual(engine.state.wallet, 200)
+        XCTAssertEqual(engine.facilityLevel("beehive"), 1)
+        XCTAssertEqual(engine.state.facilities["beehive"]?.nextActionAt, start.addingTimeInterval(60))
+        XCTAssertTrue(events.contains(.walletChanged))
+        XCTAssertTrue(events.contains(.facilityChanged("beehive")))
+    }
+
+    func testCannotBuySameFacilityTwice() throws {
+        let engine = try makeEngine(wallet: 5_000)
+        try engine.apply(.buyFacility(facilityID: "beehive"), now: start).get()
+
+        XCTAssertEqual(engine.apply(.buyFacility(facilityID: "beehive"), now: start).failureError,
+                       .facilityAlreadyOwned("beehive"))
+    }
+
+    func testPurchaseRejectsUnknownFacilityAndPoorWallet() throws {
+        let engine = try makeEngine(wallet: 10)
+
+        XCTAssertEqual(engine.apply(.buyFacility(facilityID: "castle"), now: start).failureError,
+                       .unknownFacility("castle"))
+        XCTAssertEqual(engine.apply(.buyFacility(facilityID: "beehive"), now: start).failureError,
+                       .notEnoughCoins(required: 800, current: 10))
+    }
+
+    func testUpgradePriceDoublesEachLevelAndStopsAtMax() throws {
+        let engine = try makeEngine(wallet: 100_000)
+        try engine.apply(.buyFacility(facilityID: "beehive"), now: start).get()
+
+        XCTAssertEqual(engine.facilityUpgradePrice("beehive"), 1_600)
+        try engine.apply(.upgradeFacility(facilityID: "beehive"), now: start).get()
+        XCTAssertEqual(engine.facilityLevel("beehive"), 2)
+        XCTAssertEqual(engine.facilityUpgradePrice("beehive"), 3_200)
+        // Lv2 间隔从 60s 变 50s
+        XCTAssertEqual(engine.state.facilities["beehive"]?.nextActionAt, start.addingTimeInterval(50))
+
+        try engine.apply(.upgradeFacility(facilityID: "beehive"), now: start).get() // Lv3
+        try engine.apply(.upgradeFacility(facilityID: "beehive"), now: start).get() // Lv4
+        try engine.apply(.upgradeFacility(facilityID: "beehive"), now: start).get() // Lv5
+        XCTAssertEqual(engine.facilityLevel("beehive"), 5)
+        XCTAssertNil(engine.facilityUpgradePrice("beehive"))
+        XCTAssertEqual(engine.apply(.upgradeFacility(facilityID: "beehive"), now: start).failureError,
+                       .facilityMaxLevel("beehive"))
+    }
+
+    func testUpgradeRequiresOwnership() throws {
+        let engine = try makeEngine(wallet: 100_000)
+        XCTAssertEqual(engine.apply(.upgradeFacility(facilityID: "broom"), now: start).failureError,
+                       .facilityNotOwned("broom"))
+    }
+
+    // MARK: - 蜂巢
+
+    func testBeehiveCollectsFullBagsOnly() throws {
+        var state = try EngineTestSupport.makeState()
+        state.wallet = 0
+        state.animals[0].grownSeconds = 600
+        state.animals[0].fullness = 100
+        state.animals[0].storedCoins = 50   // 兔子容量 = 5 × 10 = 50，正好满
+        let second = AnimalState(id: AnimalID(2),
+                                 speciesID: "rabbit", quality: .common, name: "二号",
+                                 grownSeconds: 600, fullness: 100, storedCoins: 10)
+        state.animals.append(second)
+        state.nextEntityID = 3
+        state.facilities["beehive"] = FacilityState(level: 1, nextActionAt: start)
+
+        let engine = try EngineTestSupport.makeEngine(state: state)
+        let events = engine.tick(now: start.addingTimeInterval(1))
+
+        XCTAssertEqual(engine.state.wallet, 50)
+        XCTAssertEqual(engine.state.animals[0].storedCoins, 0)
+        XCTAssertEqual(engine.state.animals[1].storedCoins, 10, "未满的钱袋不自动收取")
+        XCTAssertTrue(events.contains(.walletChanged))
+    }
+
+    // MARK: - 扫帚
+
+    func testBroomClearsOnePoopAndGivesReward() throws {
+        var state = try EngineTestSupport.makeState()
+        state.wallet = 0
+        state.animals[0].poopCountdown = 10_000
+        state.groundItems = (0..<2).map { index in
+            GroundItem(id: GroundItemID(UInt64(index)),
+                       kind: .poop(owner: state.animals[0].id),
+                       spawnedAt: EngineTestSupport.now)
+        }
+        state.facilities["broom"] = FacilityState(level: 1, nextActionAt: start)
+        let engine = try EngineTestSupport.makeEngine(state: state)
+
+        let events = engine.tick(now: start.addingTimeInterval(1))
+
+        XCTAssertEqual(engine.state.groundItems.count, 1, "一次只清一坨")
+        XCTAssertEqual(engine.state.wallet, 1, "清理奖励 +1")
+        XCTAssertTrue(events.contains(.groundItemRemoved(GroundItemID(0))))
+    }
+
+    func testBroomDoesNothingWithoutPoop() throws {
+        var state = try EngineTestSupport.makeState()
+        state.animals[0].poopCountdown = 10_000
+        state.facilities["broom"] = FacilityState(level: 1, nextActionAt: start)
+        let engine = try EngineTestSupport.makeEngine(state: state)
+
+        let events = engine.tick(now: start.addingTimeInterval(1))
+
+        XCTAssertFalse(events.contains(where: { if case .groundItemRemoved = $0 { return true }; return false }))
+    }
+
+    // MARK: - 布谷屋
+
+    func testCuckooFeedsHungryAnimalAndChargesFood() throws {
+        var state = try EngineTestSupport.makeState()
+        state.wallet = 100
+        state.animals[0].fullness = 30
+        state.animals[0].poopCountdown = 10_000
+        state.facilities["cuckoo"] = FacilityState(level: 1, nextActionAt: start)
+        let engine = try EngineTestSupport.makeEngine(state: state)
+
+        let events = engine.tick(now: start.addingTimeInterval(1))
+
+        XCTAssertEqual(engine.state.wallet, 95, "Lv1 用最便宜食物（胡萝卜 5）")
+        let food = try XCTUnwrap(engine.state.groundItems.first)
+        guard case let .food(itemID, assignedTo, _) = food.kind else {
+            return XCTFail("期望食物，实际 \(food.kind)")
+        }
+        XCTAssertEqual(itemID, "carrot")
+        XCTAssertEqual(assignedTo, engine.state.animals[0].id)
+        XCTAssertTrue(events.contains(.groundItemSpawned(food.id)))
+    }
+
+    func testCuckooDoesNothingWhenNobodyIsHungry() throws {
+        var state = try EngineTestSupport.makeState()
+        state.wallet = 100
+        state.animals[0].fullness = 90
+        state.animals[0].poopCountdown = 10_000
+        state.facilities["cuckoo"] = FacilityState(level: 1, nextActionAt: start)
+        let engine = try EngineTestSupport.makeEngine(state: state)
+
+        let events = engine.tick(now: start.addingTimeInterval(1))
+
+        XCTAssertFalse(events.contains(where: { if case .groundItemSpawned = $0 { return true }; return false }))
+        XCTAssertEqual(engine.state.wallet, 100)
+        XCTAssertTrue(engine.state.groundItems.isEmpty)
+    }
+
+    func testCuckooLevelTwoUsesBetterUnlockedFood() throws {
+        var state = try EngineTestSupport.makeState()
+        state.wallet = 100
+        state.adultsRaised = 20          // 解锁到蜂蜜蛋糕
+        state.animals[0].fullness = 30
+        state.animals[0].poopCountdown = 10_000
+        state.facilities["cuckoo"] = FacilityState(level: 2, nextActionAt: start)
+        let engine = try EngineTestSupport.makeEngine(state: state)
+
+        _ = engine.tick(now: start.addingTimeInterval(1))
+
+        let food = try XCTUnwrap(engine.state.groundItems.first)
+        guard case let .food(itemID, _, _) = food.kind else {
+            return XCTFail("期望食物")
+        }
+        XCTAssertEqual(itemID, "honey_cake")
+        XCTAssertEqual(engine.state.wallet, 55)
+    }
+
+    // MARK: - 定时
+
+    func testFacilityDoesNotFireBeforeInterval() throws {
+        var state = try EngineTestSupport.makeState()
+        state.wallet = 0
+        state.animals[0].grownSeconds = 600
+        state.animals[0].fullness = 100
+        state.animals[0].storedCoins = 50
+        state.facilities["beehive"] = FacilityState(level: 1,
+                                                    nextActionAt: start.addingTimeInterval(60))
+        let engine = try EngineTestSupport.makeEngine(state: state)
+
+        _ = engine.tick(now: start.addingTimeInterval(30))
+        XCTAssertEqual(engine.state.wallet, 0)
+        XCTAssertEqual(engine.state.animals[0].storedCoins, 50)
+
+        _ = engine.tick(now: start.addingTimeInterval(60))
+        XCTAssertEqual(engine.state.wallet, 50)
+    }
+
+    func testFacilityTimerIsSetOnFirstTickWhenMissing() throws {
+        var state = try EngineTestSupport.makeState()
+        state.facilities["beehive"] = FacilityState(level: 1, nextActionAt: nil)
+        let engine = try EngineTestSupport.makeEngine(state: state)
+
+        _ = engine.tick(now: start.addingTimeInterval(1))
+
+        XCTAssertEqual(engine.state.facilities["beehive"]?.nextActionAt, start.addingTimeInterval(61))
+    }
+
+    // MARK: - Helpers
+
+    private func makeEngine(wallet: Int) throws -> GameEngine {
+        var state = try EngineTestSupport.makeState()
+        state.wallet = wallet
+        return try EngineTestSupport.makeEngine(state: state)
+    }
+}
+
+private extension Result {
+    var failureError: Failure? {
+        if case let .failure(error) = self { return error }
+        return nil
+    }
+}

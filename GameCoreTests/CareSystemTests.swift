@@ -214,6 +214,61 @@ final class CareSystemTests: XCTestCase {
                        .notEnoughCoins(required: 30, current: 10))
     }
 
+    func testTreatAllSickHealsEverySickAnimal() throws {
+        let engine = try makeEngine { state in
+            state.wallet = 200
+            state.unlockedSlots = 4
+            state.animals[0].health = 5
+            var second = state.animals[0]
+            second = AnimalState(id: AnimalID(state.nextEntityID),
+                                 speciesID: second.speciesID,
+                                 quality: second.quality,
+                                 name: "第二只",
+                                 fullness: second.fullness,
+                                 health: 40)
+            state.nextEntityID += 1
+            state.animals.append(second)
+        }
+        let first = engine.state.animals[0].id
+        let second = engine.state.animals[1].id
+
+        let events = try engine.apply(.treatAllSick(itemID: "medicine"), now: start).get()
+
+        XCTAssertEqual(engine.state.animals[0].health, 85, accuracy: 1e-9)
+        XCTAssertEqual(engine.state.animals[1].health, 80, accuracy: 1e-9)
+        XCTAssertFalse(engine.isSick(engine.state.animals[0]))
+        XCTAssertFalse(engine.isSick(engine.state.animals[1]))
+        XCTAssertEqual(engine.state.wallet, 110)
+        XCTAssertTrue(events.contains(.animalStatusChanged(first)))
+        XCTAssertTrue(events.contains(.animalStatusChanged(second)))
+    }
+
+    func testTreatAllSickStopsWhenWalletRunsOut() throws {
+        let engine = try makeEngine { state in
+            state.wallet = 30
+            state.animals[0].health = 5
+        }
+
+        try engine.apply(.treatAllSick(itemID: "medicine"), now: start).get()
+
+        XCTAssertEqual(engine.state.wallet, 0)
+        XCTAssertEqual(engine.state.animals[0].health, 45, accuracy: 1e-9)
+        XCTAssertTrue(engine.isSick(engine.state.animals[0]))
+    }
+
+    func testTreatAllSickFailsWhenNobodyIsSickOrBroke() throws {
+        let healthy = try makeEngine { $0.wallet = 100 }
+        XCTAssertEqual(healthy.apply(.treatAllSick(itemID: "medicine"), now: start).failureError,
+                       .noSickAnimals)
+
+        let broke = try makeEngine { state in
+            state.wallet = 10
+            state.animals[0].health = 10
+        }
+        XCTAssertEqual(broke.apply(.treatAllSick(itemID: "medicine"), now: start).failureError,
+                       .notEnoughCoins(required: 30, current: 10))
+    }
+
     func testCleaningPoopRewardsCoins() throws {
         let poopID = GroundItemID(50)
         let engine = try makeEngine { state in

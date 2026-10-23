@@ -33,7 +33,7 @@
 | A8 | **存档 = 单个 JSON + 版本号 + 原子写 + 一份备份**；迁移函数为纯函数放 GameCore | 零依赖、可人工查看修档、可单测迁移 | 📐 M1 |
 | A9 | **素材用 `Assets.xcassets` 内的 `.spriteatlas`**，按动物分 atlas，nearest 过滤 | 编译期打包成纹理图集，SpriteKit 原生加载，减少 draw call | ✅ |
 | A10 | **数值类型**：金币 `Int`（64 位）；产出按 `Double` 累积器计算，落地时取整，余数留存 | 倍率（1.3/1.7/抚摸 +10%）必然产生小数，累积器避免长期取整损失 | 📐 M1 |
-| A11 | **随机数可注入**：GameCore 只用 `RandomSource` 协议，生产用系统随机，测试用固定种子 | 繁育概率、便便间隔可确定性测试 | 📐 M1 |
+| A11 | **随机数可注入**：GameCore 只用 `RandomSource` 协议，生产用系统随机，测试用固定种子 | 便便间隔等随机行为可确定性测试 | ✅ M1 |
 | A12 | **全部数值集中在单个 `balance.json5`，它是数值的唯一来源**；App 读取为 `Data`（外部覆盖文件优先，见 11.2）后交给 GameCore 解码 + 校验；校验失败报出具体字段并沿用上一份有效配置（内置配置都无效时启动即报错） | 方便手改、改一处即生效；GameCore 不碰 Bundle 与文件系统 | ✅ 文件已建 / 📐 加载 M1 |
 | A13 | **屏幕适配**：默认放扩展屏（任一非主屏）底部，无扩展屏回退主屏；监听屏幕参数变化即时重排；手动选择屏幕、贴任意边缘放 M3 | 外接屏通常是玩家主工作区，牧场默认不占主屏；但重排在 M0.5 就要做，否则外接显示器即错位 | ✅ M1 / 📐 M3 |
 
@@ -177,7 +177,7 @@ public enum GameEvent {
     case foodAssigned(GroundItemID, to: AnimalID)   // Render 让该动物跑向食物
     case foodEaten(GroundItemID, by: AnimalID)
     case unlocksChanged                       // 新食物/动物解锁
-    case breedingFinished(child: AnimalID)
+    case facilityChanged(String)              // 买了设施或升级
     case offlineSettled(OfflineSummary)
 }
 ```
@@ -190,7 +190,7 @@ public enum GameEvent {
 
 | 实体 | 归属 | 是否存档 |
 |---|---|---|
-| 金币余额、动物（名字/品种/品质/成长/饱腹/健康/钱袋/加成与疲惫截止时间）、栏位数、快捷食物、养成成年计数（解锁用）、设施等级与统计、繁育进度 | GameCore | 是 |
+| 金币余额、动物（名字/品种/品质/成长/饱腹/健康/钱袋/加成截止时间）、栏位数、快捷食物、养成成年计数（解锁用）、设施等级与统计 | GameCore | 是 |
 | 心情（开心/普通/饿了/难受） | GameCore 派生计算 | 否（GDD 3.10） |
 | 地面金币、便便、食物（id、所属/分配动物、生成时间、吃到时间） | GameCore | 是 |
 | 动物与地面物品的 x 坐标、朝向、行走目标、拖拽/跟随状态、动画帧 | Render | 否（读档后随机落位） |
@@ -334,7 +334,7 @@ xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch test   # 单元�
 | M0.5 工程基建 ✅ | 补 `.gitignore`；新增 GameCore framework 与 GameCoreTests target 并加入共享 scheme；穿透判定改为按名称/协议；隐藏/遮挡时暂停渲染；屏幕参数变化重排 | `build` 与 `test` 均通过；隐藏牧场后 CPU 0.0%；多屏/Dock 重排待肉眼确认 |
 | M1 核心循环 ✅ | GameCore 模型/引擎/饱腹投喂/成长/钱袋产币/栏位/离线结算/存档；Data JSON（兔子、小猫、狐狸）；小屋 HUD、输入模式、WorldPresenter、动物行为；商店/牧场/欢迎回来面板；调试菜单 | GDD M1 验收通过（用户实机确认）+ 63 个单测 + 重启不丢档 |
 | M2 照料与互动 + 素材（= 基础版 v1.0） ✅ | 便便/健康/药品、拖拽掉币、中键跟随、路灯收起、设置面板；鹦鹉/羊驼/大熊猫；SpriteCatalog + 正式素材 | 单测通过，性能已记录；画面由用户确认后再合入 `main` 并打 `v1.0.0` |
-| M3 扩展 | 繁育、设施、装饰；ScreenLayout 支持手动选屏与贴边/长度调节 | GDD M3 验收 |
+| M3 扩展 📐 | 设施三件套（蜂巢/扫帚/布谷屋）GameCore + 商店页 + 地面节点已落地；装饰、剩余 3 种动物、贴边/长度调节待做 | GDD M3 验收 |
 | M4 打磨与打包 | 音效、设置面板（UserDefaults）、登录项引导、Universal Release 打包脚本 | 在一台 Intel/macOS 12 机器上实测可运行 |
 
 ## 十一、数据模型与配置 Schema
@@ -351,7 +351,6 @@ public struct GameState: Codable, Equatable {
     public var animals: [AnimalState]
     public var groundItems: [GroundItem]
     public var facilities: [String: FacilityState]   // key = facilityID，完整版
-    public var breeding: BreedingState?              // 完整版
     public var nextEntityID: UInt64              // 动物与地面物品共用的自增 id
     public var lastTickAt: Date
 }
@@ -387,7 +386,7 @@ public struct GroundItem: Codable, Equatable {
 约定：
 - 派生值不存储：成年与否 = `grownSeconds >= spec.growthSeconds`；钱袋容量 = 配置 × 品质倍率；心情由 `petBuffUntil`、`fullness`、`health` 推出；生病/停产由 `health` 推出；食物解锁由 `adultsRaised` 推出。
 - 游戏开始时的初始状态（赠兔、初始金币、快捷食物）由配置生成，不硬编码在代码里。
-- 计时字段一律用"已过秒数/倒计时秒数"，不存绝对时间（抚摸加成、繁育疲惫、食物吃到时间除外，它们天然依赖真实时间），这样 tick 与离线结算只需推进 dt。
+- 计时字段一律用"已过秒数/倒计时秒数"，不存绝对时间（抚摸加成、食物吃到时间除外，它们天然依赖真实时间），这样 tick 与离线结算只需推进 dt。
 - id 用自增 `UInt64` 而非 UUID：JSON 更短、调试可读、确定性测试更简单。
 
 ### 11.2 数值配置 `balance.json5` ✅
@@ -397,12 +396,12 @@ public struct GroundItem: Codable, Equatable {
 | 分段 | 内容 |
 |---|---|
 | `start` / `slots` | 开局金币、赠送动物、快捷食物；免费栏位与扩建价格（栏位上限 = 免费数 + 价格个数） |
-| `quality` | 价格底数、5 档品质的产币倍率、可否购买、繁育权重 |
+| `quality` | 价格底数、5 档品质的产币倍率、可否购买 |
 | `animals` | 8 种动物：启用开关、价格、成长分钟、产币、钱袋容量、便便间隔、移动方式、素材尺寸 |
 | `fullness` / `items` / `food` | 饱腹规则；食物、药品、甜蜜草（价格、效果、解锁条件）；地面食物上限与进食延迟 |
 | `coins` / `health` | 产币倍率与地面上限、拖拽掉币；便便与健康规则 |
 | `offline` / `release` | 离线判定、效率与上限；放归返还比例 |
-| `breeding` / `facilities` | 完整版繁育与设施（数组下标 = 等级） |
+| `facilities` | 完整版设施（数组下标 = 等级） |
 | `names` / `targets` | 名字池；经济模拟测试的节奏目标（不影响游戏） |
 
 **格式**
@@ -417,7 +416,7 @@ public struct GroundItem: Codable, Equatable {
 3. 交给 GameCore 解码 + ConfigValidator。失败时：外部配置出错 → 提示出错字段、回退内置；内置也出错 → 启动报错（只会发生在开发期）。
 4. 调试菜单"重新加载配置"：重新执行 1~3，成功则热替换 `GameEngine` 的配置，存档状态不变；失败则保持当前配置并提示。
 
-**ConfigValidator 校验**：id 唯一；引用存在（赠送动物、快捷食物、繁育消耗品）；价格/时长/数量为正；百分比在 0~100；品质权重合计 100；设施等级数组非空；名字池非空。报错信息要指明路径，如 `animals[2].growthMinutes 必须 > 0`。
+**ConfigValidator 校验**：id 唯一；引用存在（赠送动物、快捷食物）；价格/时长/数量为正；百分比在 0~100；品质必须齐 5 档；设施等级数组非空；名字池非空。报错信息要指明路径，如 `animals[2].growthMinutes 必须 > 0`。
 
 **与 GDD 的关系**：GDD 第三节是设计初值与意图，配置是现行值，两者不一致不算错误，不要求同步。改规则（新增机制、改公式）才需要先改 GDD。
 

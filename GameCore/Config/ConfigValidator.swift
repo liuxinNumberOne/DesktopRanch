@@ -38,7 +38,6 @@ enum ConfigValidator {
         try validateFoodAndCoins(document)
         try validateHealth(document.health)
         try validateOfflineAndRelease(document)
-        try validateBreeding(document.breeding, itemIDs: itemIDs)
         try validateFacilities(document.facilities)
         try validateNames(document.names)
         try validateTargets(document.targets)
@@ -61,7 +60,6 @@ enum ConfigValidator {
             throw ConfigError.invalid(path: "quality.priceBase", reason: "必须 > 0")
         }
         var seen = Set<Quality>()
-        var weightTotal = 0.0
         for (index, tier) in quality.tiers.enumerated() {
             let path = "quality.tiers[\(index)]"
             guard let parsed = Quality(rawValue: tier.id) else {
@@ -76,17 +74,9 @@ enum ConfigValidator {
             if tier.coinMultiplier <= 0 {
                 throw ConfigError.invalid(path: "\(path).coinMultiplier", reason: "必须 > 0")
             }
-            if tier.breedWeight < 0 {
-                throw ConfigError.invalid(path: "\(path).breedWeight", reason: "必须 >= 0")
-            }
-            weightTotal += tier.breedWeight
         }
         guard seen == Set(Quality.allCases) else {
             throw ConfigError.invalid(path: "quality.tiers", reason: "必须包含全部 5 档品质")
-        }
-        guard abs(weightTotal - 100) <= 0.001 else {
-            throw ConfigError.invalid(path: "quality.tiers[].breedWeight",
-                                      reason: "合计必须为 100（当前 \(weightTotal)）")
         }
     }
 
@@ -168,7 +158,7 @@ enum ConfigValidator {
                 guard let health = item.health, health > 0 else {
                     throw ConfigError.invalid(path: "\(path).health", reason: "药品必须 > 0")
                 }
-            case .breeding, .none:
+            case .none:
                 break
             }
         }
@@ -257,25 +247,6 @@ enum ConfigValidator {
         }
         if !(0...100).contains(document.release.refundPercent) {
             throw ConfigError.invalid(path: "release.refundPercent", reason: "必须在 0~100 之间")
-        }
-    }
-
-    private static func validateBreeding(_ breeding: BalanceDocument.Breeding, itemIDs: Set<String>) throws {
-        if breeding.durationMinutes <= 0 {
-            throw ConfigError.invalid(path: "breeding.durationMinutes", reason: "必须 > 0")
-        }
-        if breeding.parentFatigueMinutes < 0 {
-            throw ConfigError.invalid(path: "breeding.parentFatigueMinutes", reason: "必须 >= 0")
-        }
-        if !itemIDs.contains(breeding.consumeItem) {
-            throw ConfigError.invalid(path: "breeding.consumeItem",
-                                      reason: "引用了不存在的物品 \(breeding.consumeItem)")
-        }
-        if !(0...100).contains(breeding.guaranteeChancePercent) {
-            throw ConfigError.invalid(path: "breeding.guaranteeChancePercent", reason: "必须在 0~100 之间")
-        }
-        if breeding.rainbowParentWeightMultiplier <= 0 {
-            throw ConfigError.invalid(path: "breeding.rainbowParentWeightMultiplier", reason: "必须 > 0")
         }
     }
 

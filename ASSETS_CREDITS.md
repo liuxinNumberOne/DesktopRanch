@@ -16,6 +16,9 @@
 | `Assets.xcassets/ui.spriteatlas/icon_settings` | Kenney Tiny Town tile_0105 | Kenney | CC0 | ✅ | 锤子，设置菜单图标 |
 | `Assets.xcassets/ui.spriteatlas/house` | Kenney Tiny Town tile_0072 / 0074 / 0092 合成 | Kenney | CC0 | ✅ | 小屋 HUD 背景；已裁掉透明留白并按宽度等比贴底 |
 | `Assets.xcassets/ui.spriteatlas/lamp` | 自绘像素路灯（对齐 Tiny 描边风格） | DesktopRanch | 自有 | ✅ | Tiny 系列无现成路灯 |
+| `Assets.xcassets/ui.spriteatlas/facility_beehive` | 自绘像素蜂巢（16×16） | DesktopRanch | 自有 | ✅ | M3 金钱蜂巢图标 |
+| `Assets.xcassets/ui.spriteatlas/facility_broom` | 自绘像素扫帚（16×16） | DesktopRanch | 自有 | ✅ | M3 魔法扫帚图标 |
+| `Assets.xcassets/ui.spriteatlas/facility_cuckoo` | 自绘像素布谷屋（16×16） | DesktopRanch | 自有 | ✅ | M3 布谷屋图标 |
 | `Assets.xcassets/ui.spriteatlas/grass_small` | 自绘两叶小草（5×6px） | DesktopRanch | 自有 | ✅ | 高度≈成年兔 10% |
 | `Assets.xcassets/ui.spriteatlas/grass_large` | 自绘三叶大草（7×9px） | DesktopRanch | 自有 | ✅ | 高度≈成年兔 18% |
 | `Assets.xcassets/rabbit.spriteatlas/*` | 自绘像素兔（14×14 / 10×10） | DesktopRanch | 自有 | ✅ | Tiny Farm 无兔子；Animal Pack Redux 下载不完整 |

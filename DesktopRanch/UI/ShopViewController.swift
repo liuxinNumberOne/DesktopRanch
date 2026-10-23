@@ -1,16 +1,17 @@
 import AppKit
 import GameCore
 
-/// 商店面板（M1）：动物 / 物品 / 扩建三页。
+/// 商店面板：动物 / 物品 / 设施 / 扩建四页。
 /// 只发命令，价格、成长时长、产币等展示值全部从配置与引擎查询得到，不在这里写死数值。
 final class ShopViewController: PanelContentViewController {
     private enum Page: Int {
         case animals
         case items
+        case facilities
         case slots
     }
 
-    private let segmented = NSSegmentedControl(labels: ["动物", "物品", "扩建"],
+    private let segmented = NSSegmentedControl(labels: ["动物", "物品", "设施", "扩建"],
                                                trackingMode: .selectOne,
                                                target: nil,
                                                action: nil)
@@ -19,8 +20,10 @@ final class ShopViewController: PanelContentViewController {
 
     private var animalRows: [ShopAnimalRowView] = []
     private var itemRows: [ShopItemRowView] = []
+    private var facilityRows: [ShopFacilityRowView] = []
     private var animalPage: NSView?
     private var itemPage: NSView?
+    private var facilityPage: NSView?
     private var slotPage: NSView?
 
     private let slotCountLabel = UIBuild.label(font: .systemFont(ofSize: 13, weight: .semibold))
@@ -44,7 +47,7 @@ final class ShopViewController: PanelContentViewController {
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(statusLabel)
 
-        let pages = [makeAnimalPage(), makeItemPage(), makeSlotPage()]
+        let pages = [makeAnimalPage(), makeItemPage(), makeFacilityPage(), makeSlotPage()]
         for page in pages {
             page.translatesAutoresizingMaskIntoConstraints = false
             pageContainer.addSubview(page)
@@ -57,7 +60,8 @@ final class ShopViewController: PanelContentViewController {
         }
         animalPage = pages[0]
         itemPage = pages[1]
-        slotPage = pages[2]
+        facilityPage = pages[2]
+        slotPage = pages[3]
 
         NSLayoutConstraint.activate([
             segmented.topAnchor.constraint(equalTo: root.topAnchor, constant: 9),
@@ -85,6 +89,7 @@ final class ShopViewController: PanelContentViewController {
         let slotsFull = state.animals.count >= state.unlockedSlots
         animalRows.forEach { $0.refresh(session: session, slotsFull: slotsFull) }
         itemRows.forEach { $0.refresh(session: session) }
+        facilityRows.forEach { $0.refresh(session: session) }
 
         slotCountLabel.stringValue = "当前栏位 \(state.unlockedSlots) / \(session.config.maxSlots)"
         slotProgress.maxValue = Double(session.config.maxSlots)
@@ -134,6 +139,40 @@ final class ShopViewController: PanelContentViewController {
         }
         itemRows = rows
         return UIBuild.scrollPage(document: stack)
+    }
+
+    private func makeFacilityPage() -> NSView {
+        let stack = UIBuild.verticalStack()
+        var rows: [ShopFacilityRowView] = []
+        for spec in session.config.facilities.list {
+            let row = ShopFacilityRowView(spec: spec) { [weak self] spec in
+                self?.handleFacilityButton(spec: spec)
+            }
+            rows.append(row)
+            stack.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
+        facilityRows = rows
+        return UIBuild.scrollPage(document: stack)
+    }
+
+    private func handleFacilityButton(spec: GameConfig.Facilities.Facility) {
+        if session.engine.facilityLevel(spec.id) == nil {
+            switch session.send(.buyFacility(facilityID: spec.id)) {
+            case .success:
+                setStatus("已购买 \(spec.name)", isError: false)
+            case let .failure(error):
+                setStatus(error.description, isError: true)
+            }
+        } else {
+            switch session.send(.upgradeFacility(facilityID: spec.id)) {
+            case .success:
+                setStatus("\(spec.name) 已升级", isError: false)
+            case let .failure(error):
+                setStatus(error.description, isError: true)
+            }
+        }
+        refresh()
     }
 
     private func makeSlotPage() -> NSView {
@@ -197,6 +236,7 @@ final class ShopViewController: PanelContentViewController {
         let page = Page(rawValue: segmented.selectedSegment) ?? .animals
         animalPage?.isHidden = page != .animals
         itemPage?.isHidden = page != .items
+        facilityPage?.isHidden = page != .facilities
         slotPage?.isHidden = page != .slots
     }
 
@@ -236,10 +276,26 @@ final class ShopViewController: PanelContentViewController {
         case .food:
             assignQuickFood(item: item)
         case .medicine:
-            session.onEnterItemMode?(item.id)
-        case .breeding:
-            setStatus("繁育消耗品将在牧场面板中使用", isError: false)
+            treatAllSick(item: item)
         }
+    }
+
+    private func treatAllSick(item: GameConfig.Item) {
+        let sickBefore = session.state.animals.filter { session.engine.isSick($0) }.count
+        let walletBefore = session.state.wallet
+        switch session.send(.treatAllSick(itemID: item.id)) {
+        case .success:
+            let spent = walletBefore - session.state.wallet
+            let sickAfter = session.state.animals.filter { session.engine.isSick($0) }.count
+            if sickAfter == 0 {
+                setStatus("已治疗 \(sickBefore) 只，花费 \(UIFmt.coins(spent)) 金币", isError: false)
+            } else {
+                setStatus("花费 \(UIFmt.coins(spent)) 金币，还有 \(sickAfter) 只未痊愈（金币不足）", isError: true)
+            }
+        case let .failure(error):
+            setStatus(error.description, isError: true)
+        }
+        refresh()
     }
 
     private func assignQuickFood(item: GameConfig.Item) {
@@ -395,7 +451,8 @@ private final class ShopItemRowView: NSView {
             return
         }
 
-        detailLabel.stringValue = priceText
+        let sickCount = session.state.animals.filter { session.engine.isSick($0) }.count
+        detailLabel.stringValue = item.kind == .medicine ? "\(priceText) · 生病 \(sickCount) 只" : priceText
         quickButton.isHidden = false
 
         switch item.kind {
@@ -403,11 +460,101 @@ private final class ShopItemRowView: NSView {
             quickButton.title = isQuick ? "当前快捷" : "设为快捷"
             quickButton.isEnabled = !isQuick
         case .medicine:
-            quickButton.title = "在牧场使用"
-            quickButton.isEnabled = session.state.wallet >= item.price
-        case .breeding:
-            quickButton.title = "暂未开放"
-            quickButton.isEnabled = false
+            quickButton.title = "一键治疗"
+            quickButton.isEnabled = sickCount > 0
+        }
+    }
+}
+
+// MARK: - 设施行
+
+private final class ShopFacilityRowView: NSView {
+    private let spec: GameConfig.Facilities.Facility
+    private let onTap: (GameConfig.Facilities.Facility) -> Void
+    private let titleLabel = UIBuild.label(font: .systemFont(ofSize: 11.5, weight: .semibold))
+    private let detailLabel = UIBuild.label(font: .systemFont(ofSize: 9.5), color: UIStyle.secondaryText)
+    private let actionButton = ActionButton(title: "购买")
+
+    init(spec: GameConfig.Facilities.Facility,
+         onTap: @escaping (GameConfig.Facilities.Facility) -> Void) {
+        self.spec = spec
+        self.onTap = onTap
+        super.init(frame: .zero)
+
+        wantsLayer = true
+        layer?.backgroundColor = UIStyle.rowBackground.cgColor
+        layer?.cornerRadius = 6
+
+        titleLabel.stringValue = spec.name
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        detailLabel.translatesAutoresizingMaskIntoConstraints = false
+        actionButton.translatesAutoresizingMaskIntoConstraints = false
+        actionButton.handler = { [weak self] in
+            guard let self else { return }
+            self.onTap(self.spec)
+        }
+        addSubview(titleLabel)
+        addSubview(detailLabel)
+        addSubview(actionButton)
+
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 42),
+
+            titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: 6),
+            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: actionButton.leadingAnchor, constant: -6),
+
+            detailLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
+            detailLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            detailLabel.trailingAnchor.constraint(lessThanOrEqualTo: actionButton.leadingAnchor, constant: -6),
+
+            actionButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            actionButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            actionButton.widthAnchor.constraint(equalToConstant: 96),
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func refresh(session: GameSession) {
+        let level = session.engine.facilityLevel(spec.id)
+        let maxLevel = FacilitySystem.maxLevel(spec)
+
+        if let level {
+            let interval = Int(FacilitySystem.interval(spec, level: level).rounded())
+            titleLabel.stringValue = "\(spec.name) · Lv\(level)/\(maxLevel)"
+            detailLabel.stringValue = "每 \(interval) 秒\(effectSuffix(level: level))"
+
+            if let price = session.engine.facilityUpgradePrice(spec.id) {
+                actionButton.title = "升级 \(UIFmt.coins(price))"
+                actionButton.isEnabled = session.state.wallet >= price
+            } else {
+                actionButton.title = "已满级"
+                actionButton.isEnabled = false
+            }
+        } else {
+            titleLabel.stringValue = spec.name
+            let interval = Int(FacilitySystem.interval(spec, level: 1).rounded())
+            detailLabel.stringValue = "每 \(interval) 秒\(effectSuffix(level: 1))"
+            actionButton.title = "购买 \(UIFmt.coins(spec.price))"
+            actionButton.isEnabled = session.state.wallet >= spec.price
+        }
+    }
+
+    private func effectSuffix(level: Int) -> String {
+        switch spec.id {
+        case "beehive":
+            return "自动收取钱袋已满的动物"
+        case "broom":
+            return "自动清理一坨便便"
+        case "cuckoo":
+            let threshold = Int((spec.feedBelow ?? 50).rounded())
+            let food = level >= 2 ? "已解锁最好的食物" : "最便宜的食物"
+            return "给饱腹低于 \(threshold) 的动物撒一份\(food)"
+        default:
+            return "自动生效"
         }
     }
 }

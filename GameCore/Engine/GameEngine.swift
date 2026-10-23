@@ -31,10 +31,16 @@ public final class GameEngine {
             return dropFood(itemID: itemID, now: now)
         case let .useMedicine(animalID, itemID):
             return CareSystem.useMedicine(config: config, state: &state, animalID: animalID, itemID: itemID)
+        case let .treatAllSick(itemID):
+            return CareSystem.treatAllSick(config: config, state: &state, itemID: itemID)
         case let .pickUp(itemID):
             return pickUp(itemID: itemID)
         case let .dragStep(animalID):
             return ProductionSystem.dragStep(config: config, state: &state, animalID: animalID, now: now)
+        case let .buyFacility(facilityID):
+            return FacilitySystem.purchase(config: config, state: &state, facilityID: facilityID, now: now)
+        case let .upgradeFacility(facilityID):
+            return FacilitySystem.upgrade(config: config, state: &state, facilityID: facilityID, now: now)
         }
     }
 
@@ -53,6 +59,7 @@ public final class GameEngine {
         events += GrowthSystem.tick(config: config, state: &state, dt: dt)
         events += CareSystem.tick(config: config, state: &state, dt: dt, now: now, random: random)
         events += ProductionSystem.tick(config: config, state: &state, dt: dt, now: now)
+        events += FacilitySystem.tick(config: config, state: &state, now: now, random: random)
         events += FeedingSystem.assignUnassignedFood(config: config, state: &state, now: now)
         return events
     }
@@ -122,6 +129,17 @@ public final class GameEngine {
 
     public func unlockedItemIDs(upTo adultsRaised: Int) -> [String] {
         UnlockSystem.unlockedItemIDs(config: config, adultsRaised: adultsRaised)
+    }
+
+    /// 设施当前等级（未购买返回 nil）
+    public func facilityLevel(_ facilityID: String) -> Int? {
+        state.facilities[facilityID]?.level
+    }
+
+    public func facilityUpgradePrice(_ facilityID: String) -> Int? {
+        guard let spec = config.facility(id: facilityID),
+              let level = state.facilities[facilityID]?.level else { return nil }
+        return FacilitySystem.upgradePrice(config: config, spec: spec, currentLevel: level)
     }
 
     public func bagCapacity(for animal: AnimalState) -> Int {

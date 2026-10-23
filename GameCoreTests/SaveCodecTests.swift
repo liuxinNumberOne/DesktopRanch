@@ -32,12 +32,39 @@ final class SaveCodecTests: XCTestCase {
     func testFutureSchemaVersionIsRejectedCleanly() throws {
         let data = try SaveCodec.encode(EngineTestSupport.makeState(), savedAt: EngineTestSupport.now)
         var object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        object["schemaVersion"] = 2
+        object["schemaVersion"] = SaveCodec.currentSchemaVersion + 1
         let modified = try JSONSerialization.data(withJSONObject: object)
 
         XCTAssertThrowsError(try SaveCodec.decode(modified)) { error in
-            XCTAssertEqual(error as? SaveError, .unsupportedSchemaVersion(2))
+            XCTAssertEqual(error as? SaveError, .unsupportedSchemaVersion(SaveCodec.currentSchemaVersion + 1))
         }
+    }
+
+    /// v1 存档里还有繁育字段；迁移到 v2 后应能正常读取，且不再带繁育数据
+    func testMigratesV1SaveAndDropsBreedingKeys() throws {
+        let state = try EngineTestSupport.makeState()
+        let data = try SaveCodec.encode(state, savedAt: EngineTestSupport.now)
+        var object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["schemaVersion"] = 1
+
+        var legacyState = try XCTUnwrap(object["state"] as? [String: Any])
+        legacyState["breeding"] = NSNull()
+        var animals = try XCTUnwrap(legacyState["animals"] as? [[String: Any]])
+        for index in animals.indices {
+            animals[index]["breedFatigueUntil"] = NSNull()
+        }
+        legacyState["animals"] = animals
+        object["state"] = legacyState
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+
+        let file = try SaveCodec.decode(legacyData)
+
+        XCTAssertEqual(file.schemaVersion, SaveCodec.currentSchemaVersion)
+        XCTAssertEqual(file.state, state)
+
+        let reencoded = try JSONSerialization.jsonObject(with: try SaveCodec.encode(file.state, savedAt: file.savedAt))
+        let reencodedState = try XCTUnwrap((reencoded as? [String: Any])?["state"] as? [String: Any])
+        XCTAssertNil(reencodedState["breeding"])
     }
 
     func testGarbageIsRejected() {

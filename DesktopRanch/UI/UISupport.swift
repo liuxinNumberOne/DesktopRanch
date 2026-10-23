@@ -197,8 +197,6 @@ enum UIFmt {
             return item.fullness.map { "饱腹 +\(amount($0))" } ?? "食物"
         case .medicine:
             return item.health.map { "健康 +\(amount($0))" } ?? "药品"
-        case .breeding:
-            return "繁育消耗品"
         }
     }
 }

@@ -27,14 +27,14 @@ final class ConfigValidatorTests: XCTestCase {
                           path: "animals[0].movement")
     }
 
-    func testBreedWeightsMustSumToHundred() throws {
-        try assertInvalid(replace("breedWeight: 55", with: "breedWeight: 50"),
-                          path: "quality.tiers[].breedWeight")
+    func testQualityMustContainAllFiveTiers() throws {
+        try assertInvalid(replace(#"{ id: "rainbow", name: "彩色", stars: 5, coinMultiplier: 3.0, purchasable: true },"#, with: ""),
+                          path: "quality.tiers")
     }
 
     func testNegativeSlotPriceIsRejected() throws {
-        try assertInvalid(replace("prices: [100, 300, 800, 2000, 5000, 12000, 30000, 75000],",
-                                  with: "prices: [-1, 300, 800, 2000, 5000, 12000, 30000, 75000],"),
+        try assertInvalid(replace("100, 300, 800, 2000, 5000, 12000, 30000, 75000,",
+                                  with: "-1, 300, 800, 2000, 5000, 12000, 30000, 75000,"),
                           path: "slots.prices[0]")
     }
 

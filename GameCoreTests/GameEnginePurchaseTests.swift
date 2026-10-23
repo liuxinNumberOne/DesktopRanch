@@ -42,11 +42,9 @@ final class GameEnginePurchaseTests: XCTestCase {
         XCTAssertEqual(result.failureError, .slotsFull)
     }
 
-    func testBuyAnimalRejectsUnpurchasableQualityAndUnknownSpecies() throws {
+    func testBuyAnimalRejectsUnknownSpecies() throws {
         let engine = try EngineTestSupport.makeEngine { $0.wallet = 10_000 }
 
-        XCTAssertEqual(engine.apply(.buyAnimal(speciesID: "rabbit", quality: .rare), now: EngineTestSupport.now).failureError,
-                       .qualityNotPurchasable(.rare))
         XCTAssertEqual(engine.apply(.buyAnimal(speciesID: "dragon", quality: .common), now: EngineTestSupport.now).failureError,
                        .unknownSpecies("dragon"))
         // 未启用的品种（完整版才开放）不可购买
@@ -75,7 +73,7 @@ final class GameEnginePurchaseTests: XCTestCase {
 
         let maxed = try EngineTestSupport.makeEngine {
             $0.wallet = 1_000_000
-            $0.unlockedSlots = 12
+            $0.unlockedSlots = 30
         }
         XCTAssertNil(maxed.nextSlotPrice)
         XCTAssertEqual(maxed.apply(.buySlot, now: EngineTestSupport.now).failureError, .maxSlotsReached)

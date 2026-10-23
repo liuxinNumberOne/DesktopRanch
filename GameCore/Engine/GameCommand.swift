@@ -11,8 +11,13 @@ public enum GameCommand: Equatable {
     case tapAnimal(AnimalID)                  // 收取钱袋 + 抚摸
     case dropFood(itemID: String)             // 投喂模式下点击牧场，扣钱并生成地面食物
     case useMedicine(animalID: AnimalID, itemID: String)
+    case treatAllSick(itemID: String)         // 给所有生病动物连续用药直到痊愈或金币不够
     case pickUp(GroundItemID)                 // 金币划过拾取 / 便便点击清理
     case dragStep(AnimalID)                   // 拖拽期间每 0.5s 一次，从钱袋掉币
+
+    // 设施（完整版）
+    case buyFacility(facilityID: String)
+    case upgradeFacility(facilityID: String)
 }
 
 public enum GameEvent: Equatable {
@@ -27,6 +32,7 @@ public enum GameEvent: Equatable {
     case foodAssigned(GroundItemID, to: AnimalID)
     case foodEaten(GroundItemID, by: AnimalID)
     case unlocksChanged
+    case facilityChanged(String)
     case offlineSettled(OfflineSummary)
 }
 
@@ -41,6 +47,11 @@ public enum GameError: Error, Equatable, CustomStringConvertible {
     case itemNotUnlocked(String)
     case itemNotFood(String)
     case itemNotMedicine(String)
+    case noSickAnimals
+    case unknownFacility(String)
+    case facilityAlreadyOwned(String)
+    case facilityNotOwned(String)
+    case facilityMaxLevel(String)
     case groundItemNotFound(GroundItemID)
     case groundItemNotCollectable(GroundItemID)
     case foodGroundFull
@@ -67,6 +78,16 @@ public enum GameError: Error, Equatable, CustomStringConvertible {
             return "物品 \(itemID) 不是食物"
         case let .itemNotMedicine(itemID):
             return "物品 \(itemID) 不是药品"
+        case .noSickAnimals:
+            return "现在没有生病的动物"
+        case let .unknownFacility(id):
+            return "未知设施 \(id)"
+        case let .facilityAlreadyOwned(id):
+            return "已经拥有该设施 \(id)"
+        case let .facilityNotOwned(id):
+            return "还没有购买该设施 \(id)"
+        case let .facilityMaxLevel(id):
+            return "设施 \(id) 已满级"
         case let .groundItemNotFound(id):
             return "找不到地面物品 \(id)"
         case let .groundItemNotCollectable(id):
