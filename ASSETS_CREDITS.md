@@ -24,11 +24,11 @@
 | `Assets.xcassets/ui.spriteatlas/decor_sign` | Kenney Tiny Town tile_0104 | Kenney | CC0 | ✅ | M3 装饰：路牌 |
 | `Assets.xcassets/ui.spriteatlas/grass_small` | 自绘两叶小草（5×6px） | DesktopRanch | 自有 | ✅ | 高度≈成年兔 10% |
 | `Assets.xcassets/ui.spriteatlas/grass_large` | 自绘三叶大草（7×9px） | DesktopRanch | 自有 | ✅ | 高度≈成年兔 18% |
-| `Assets.xcassets/rabbit.spriteatlas/*` | 自绘像素兔（14×14 / 10×10） | DesktopRanch | 自有 | ✅ | Tiny Farm 无兔子；Animal Pack Redux 下载不完整 |
-| `Assets.xcassets/cat.spriteatlas/*` | 自绘像素猫（14×14 / 10×10） | DesktopRanch | 自有 | ✅ | 对齐 Tiny 描边风格 |
-| `Assets.xcassets/fox.spriteatlas/*` | 自绘像素狐（16×16 / 11×11） | DesktopRanch | 自有 | ✅ | 对齐 Tiny 描边风格 |
-| `Assets.xcassets/parrot.spriteatlas/*` | 自绘像素鹦鹉（12×12 / 9×9） | DesktopRanch | 自有 | ✅ | Tiny Farm 仅有鸡，颜色改为绿/红冠 |
-| `Assets.xcassets/alpaca.spriteatlas/*` | [LPC style farm animals](https://opengameart.org/content/lpc-style-farm-animals)（llama walk/eat 帧） | daneeklu (Daniel Eddeland) | CC-BY 3.0 | ✅ 需署名 | 128×128 源帧裁剪缩放到 20×20 / 14×14，10 色量化 |
+| `Assets.xcassets/rabbit.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 兔子，14×14 / 10×10，6 色；源图 `rabbit_round_idle_506.png` |
+| `Assets.xcassets/cat.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 蓝灰猫，14×14 / 10×10，8 色；源图 `cat_blue_idle_507.png` |
+| `Assets.xcassets/fox.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 狐狸，16×16 / 11×11，6 色；源图 `fox_idle_503.png` |
+| `Assets.xcassets/parrot.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 鹦鹉，12×12 / 9×9，8 色；源图 `parrot_idle_504.png` |
+| `Assets.xcassets/alpaca.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 白色羊驼，20×20 / 14×14，6 色；源图 `alpaca_idle_505.png` |
 | `Assets.xcassets/panda.spriteatlas/*` | AI 生成设计稿（硅基流动 `Qwen/Qwen-Image`）+ 手工量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 大熊猫，24×24 / 16×16，6 色；源图 `panda_301.png`（坐姿）与 `panda_walk_302.png`（行走） |
 | `Assets.xcassets/slime.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 史莱姆，12×12 / 9×9，6 色；源图 `slime_401.png` |
 | `Assets.xcassets/zombie.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 僵尸，18×18 / 13×13，8 色；源图 `zombie_402.png` |
@@ -39,7 +39,7 @@
 - **CC0**（Kenney.nl 等）：可自由使用、修改、嵌入分发，无需署名。✅ 首选
 - **CC-BY**：可嵌入分发，需在本文件署名。✅
 - **itch.io 免费包**（如 Sprout Lands 免费版）：常见条款为"不可再分发素材本身"，嵌入 .app 分享给朋友前必须逐个核对 license 文件。⚠️ 拿不准就不用
-- **AI 生成**：记录生成工具与提示词，修帧后视为自有素材。✅（本项目熊猫/史莱姆/僵尸/乌龟：硅基流动 `Qwen/Qwen-Image`，2026-10-23；源图在 `assets/generated/`，最终像素帧由设计稿量化修帧得到）
+- **AI 生成**：记录生成工具与提示词，修帧后视为自有素材。✅（本项目 9 种动物：硅基流动 `Qwen/Qwen-Image`，2026-10-23；源图在 `assets/generated/`，最终像素帧由设计稿量化修帧得到）
 - **原作素材**：禁止。❌
 
 ## AI 生成记录
@@ -52,11 +52,17 @@
   - 史莱姆 `slime_401.png`："像素风游戏精灵，侧面视角，圆滚滚的绿色史莱姆，果冻状身体，大眼睛，微笑，没有四肢，朝右，全身，纯白背景，1像素深色描边，有限色板（8-12色），平涂，无抗锯齿，无地面阴影，居中，16位像素游戏素材"
   - 僵尸 `zombie_402.png`："像素风游戏精灵，侧面视角，可爱的小僵尸宠物，灰绿色皮肤，黑色眼圈，破烂衣服，短手短脚，站立，朝右，全身，纯白背景，1像素深色描边，有限色板（8-12色），平涂，无抗锯齿，无地面阴影，居中，16位像素游戏素材"
   - 乌龟 `turtle_403.png`："像素风游戏精灵，侧面视角，可爱的乌龟，绿色龟壳，短腿，慢悠悠，朝右，全身，纯白背景，1像素深色描边，有限色板（8-12色），平涂，无抗锯齿，无地面阴影，居中，16位像素游戏素材"
+- 2026-10-23，硅基流动 `Qwen/Qwen-Image`，基础 5 种动物（待机设计稿；走路帧由待机帧腿部移动生成）：
+  - 兔子 `rabbit_round_idle_506.png`（seed 506）："像素风游戏精灵，侧面视角，圆滚滚胖乎乎的可爱兔子，短腿，大屁股，长耳朵，圆身体，短尾巴，朝右，全身，纯白背景，1像素深色描边，有限色板（8-12色），平涂，无抗锯齿，无地面阴影，居中，16位像素游戏素材"
+  - 蓝灰猫 `cat_blue_idle_507.png`（seed 507）："像素风游戏精灵，侧面视角，可爱的小猫，站立，蓝灰色毛发，三角耳，长尾巴，圆脸，朝右，全身，纯白背景，1像素深色描边，有限色板（8-12色），平涂，无抗锯齿，无地面阴影，居中，16位像素游戏素材"
+  - 狐狸 `fox_idle_503.png`（seed 503）："像素风游戏精灵，侧面视角，可爱的狐狸，站立，尖耳朵，大尾巴，橙色和白色配色，朝右，全身，纯白背景，1像素深色描边，有限色板（8-12色），平涂，无抗锯齿，无地面阴影，居中，16位像素游戏素材"
+  - 鹦鹉 `parrot_idle_504.png`（seed 504）："像素风游戏精灵，侧面视角，可爱的鹦鹉，站立，圆身体，弯喙，收拢的翅膀，绿色和红色配色，朝右，全身，纯白背景，1像素深色描边，有限色板（8-12色），平涂，无抗锯齿，无地面阴影，居中，16位像素游戏素材"
+  - 白色羊驼 `alpaca_idle_505.png`（seed 505）："像素风游戏精灵，侧面视角，可爱的白色羊驼，站立，长脖子，蓬松身体，小耳朵，朝右，全身，纯白背景，1像素深色描边，有限色板（8-12色），平涂，无抗锯齿，无地面阴影，居中，16位像素游戏素材"
 
 ## CC-BY 署名
 
-- **LPC style farm animals** — 作者 daneeklu (Daniel Eddeland)，授权 CC-BY 3.0，来源：https://opengameart.org/content/lpc-style-farm-animals 。本项目的羊驼贴图由该包的 llama walk/eat 帧裁剪、缩放得到。
+当前版本没有使用 CC-BY 素材（原 LPC llama 已替换为 AI 生成的白色羊驼）。
 
 ## 素材进度说明（2026-10-23）
 
-基础版 5 种动物 + 大熊猫 AI 自定义宠物、史莱姆/僵尸/乌龟、便便、四种食物、药品、三个菜单图标和三件装饰已接入；动物贴图为自绘、LPC llama（CC-BY 3.0）或 AI 生成（大熊猫/史莱姆/僵尸/乌龟），道具/菜单/装饰图标来自 Kenney Tiny Farm/Town/Dungeon（CC0）。M3 素材已齐，待验收。
+基础版 5 种动物 + 大熊猫 AI 自定义宠物、史莱姆/僵尸/乌龟、便便、四种食物、药品、三个菜单图标和三件装饰已接入；9 种动物贴图均为 AI 生成（Qwen-Image），道具/菜单/装饰图标来自 Kenney Tiny Farm/Town/Dungeon（CC0），路灯/草地/设施图标为自绘。M3 素材已齐，待验收。
