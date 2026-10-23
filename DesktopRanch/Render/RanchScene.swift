@@ -247,6 +247,15 @@ final class RanchScene: SKScene {
         inputMode = mode
     }
 
+    func setCleanMode(_ enabled: Bool) {
+        presenter.setCleanMode(enabled)
+    }
+
+    func setAnimalScale(_ scale: CGFloat) {
+        presenter.setAnimalScale(scale)
+        presenter.layoutChanged(in: size)
+    }
+
     func setCollapsed(_ collapsed: Bool) {
         guard isCollapsed != collapsed else { return }
         isCollapsed = collapsed

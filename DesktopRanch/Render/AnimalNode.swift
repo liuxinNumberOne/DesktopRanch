@@ -31,6 +31,8 @@ final class AnimalNode: SKSpriteNode {
     private var hoverTarget: CGFloat?
     /// 吃食物时是否已经走到食物旁；到了就落地，不再悬空
     private var hasArrivedAtFood = false
+    /// 设置里的"动物大小"：1 = 大、0.75 = 中、0.5 = 小（面积 1/4）
+    private var displayScale: CGFloat = 1
 
     /// 飞鸟类只在移动时离地 10px；待机/睡觉落回地面（GDD 3.2 飞行离地 8px）。
     private static let flyMoveHoverPixels: CGFloat = 10
@@ -47,7 +49,7 @@ final class AnimalNode: SKSpriteNode {
 
     private var hoverOffset: CGFloat {
         guard species.movement == .fly else { return 0 }
-        return isMovingBehavior ? Self.flyMoveHoverPixels * PixelScale.unit : 0
+        return isMovingBehavior ? Self.flyMoveHoverPixels * PixelScale.unit * displayScale : 0
     }
 
     /// 脚底静止基准线；飞鸟类在此之上再加离地高度。
@@ -55,13 +57,18 @@ final class AnimalNode: SKSpriteNode {
         groundY + size.height / 2 + hoverOffset
     }
 
-    init(animal: AnimalState, species: GameConfig.Animal, isAdult: Bool, startPosition: CGPoint) {
+    init(animal: AnimalState,
+         species: GameConfig.Animal,
+         isAdult: Bool,
+         startPosition: CGPoint,
+         displayScale: CGFloat = 1) {
         self.animalID = animal.id
         self.species = species
         self.isAdult = isAdult
+        self.displayScale = displayScale
 
         let pixelSize = isAdult ? species.adultPixels : species.babyPixels
-        let side = CGFloat(pixelSize) * PixelScale.unit
+        let side = CGFloat(pixelSize) * PixelScale.unit * displayScale
         let texture = Self.resolveTexture(speciesID: species.id, isAdult: isAdult, pixelSize: pixelSize)
         super.init(texture: texture, color: .clear, size: CGSize(width: side, height: side))
         name = "animal"
@@ -87,6 +94,18 @@ final class AnimalNode: SKSpriteNode {
         case "zombie": return .systemGray
         case "turtle": return .systemMint
         default: return .systemOrange
+        }
+    }
+
+    /// 设置里切换动物大小：重算尺寸并贴回地面
+    func applyDisplayScale(_ scale: CGFloat) {
+        guard scale != displayScale else { return }
+        displayScale = scale
+        let pixelSize = isAdult ? species.adultPixels : species.babyPixels
+        let side = CGFloat(pixelSize) * PixelScale.unit * displayScale
+        size = CGSize(width: side, height: side)
+        if !bounds.isEmpty {
+            layout(groundY: groundY, bounds: bounds)
         }
     }
 
@@ -419,7 +438,7 @@ final class AnimalNode: SKSpriteNode {
         guard adult != isAdult else { return }
         isAdult = adult
         let pixelSize = adult ? species.adultPixels : species.babyPixels
-        let side = CGFloat(pixelSize) * PixelScale.unit
+        let side = CGFloat(pixelSize) * PixelScale.unit * displayScale
         size = CGSize(width: side, height: side)
         position.y = restingY.rounded()
         // 换阶段后强制重开当前动画（贴图尺寸变了）

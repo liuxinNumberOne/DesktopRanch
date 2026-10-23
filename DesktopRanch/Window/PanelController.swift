@@ -301,6 +301,8 @@ final class PanelController {
         panel.level = settings.isPinned ? .statusBar : .normal
         ScreenLayout.stripHeight = settings.stripHeight
         ScreenLayout.manualScreenIndex = settings.manualScreenIndex
+        scene.setAnimalScale(settings.animalScale)
+        scene.setCleanMode(settings.isCleanMode)
         if settings.isPinned {
             panel.orderFrontRegardless()
         }

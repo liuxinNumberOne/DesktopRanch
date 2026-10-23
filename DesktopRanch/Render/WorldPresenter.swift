@@ -6,6 +6,8 @@ final class WorldPresenter {
     private let session: GameSession
     private weak var scene: RanchScene?
     private var animalNodes: [AnimalID: AnimalNode] = [:]
+    private var animalScale: CGFloat = 1
+    private var isCleanMode = false
     private var itemNodes: [GroundItemID: SKNode] = [:]
     private var pendingFoodPosition: CGPoint?
 
@@ -15,6 +17,22 @@ final class WorldPresenter {
 
     func attach(to scene: RanchScene) {
         self.scene = scene
+    }
+
+    /// 纯净模式：隐藏地面金币/食物/便便与头顶状态气泡（动物本身保留）
+    func setCleanMode(_ enabled: Bool) {
+        isCleanMode = enabled
+        for node in itemNodes.values {
+            node.isHidden = enabled
+        }
+    }
+
+    /// 设置里的动物大小：立即套用到已存在的节点，新建节点也用它
+    func setAnimalScale(_ scale: CGFloat) {
+        animalScale = scale
+        for node in animalNodes.values {
+            node.applyDisplayScale(scale)
+        }
     }
 
     func setPendingFoodPosition(_ point: CGPoint) {
@@ -82,7 +100,11 @@ final class WorldPresenter {
             } else {
                 let startX = CGFloat.random(in: (bounds.minX + 12)...max(bounds.maxX - 12, bounds.minX + 12))
                 let startPosition = CGPoint(x: startX, y: groundY + CGFloat(species.babyPixels * 3) / 2)
-                node = AnimalNode(animal: animal, species: species, isAdult: adult, startPosition: startPosition)
+                node = AnimalNode(animal: animal,
+                                  species: species,
+                                  isAdult: adult,
+                                  startPosition: startPosition,
+                                  displayScale: animalScale)
                 node.layout(groundY: groundY, bounds: bounds)
                 animalNodes[animal.id] = node
                 scene.worldRoot.addChild(node)
@@ -108,6 +130,7 @@ final class WorldPresenter {
 
         for item in state.groundItems where itemNodes[item.id] == nil {
             let node = makeNode(for: item, bounds: bounds, groundY: groundY)
+            node.isHidden = isCleanMode
             itemNodes[item.id] = node
             scene.worldRoot.addChild(node)
         }
@@ -152,6 +175,7 @@ final class WorldPresenter {
     }
 
     private func bubbleText(for animal: AnimalState) -> (text: String, color: NSColor)? {
+        guard !isCleanMode else { return nil }
         if session.engine.isSick(animal) {
             return ("难受", .systemRed)
         }

@@ -9,6 +9,10 @@ struct WindowSettings: Equatable {
     var stripHeight: CGFloat = 120
     /// nil = 自动（有扩展屏用扩展屏，否则主屏）
     var manualScreenIndex: Int?
+    /// 动物显示大小：0.5 = 小（面积 1/4）、0.75 = 中、1 = 大
+    var animalScale: CGFloat = 1
+    /// 纯净模式：隐藏钱袋/便便/金币/状态气泡等打扰元素
+    var isCleanMode = false
 }
 
 /// Render / UI 通过它向 App 层请求打开某个浮动面板；两侧互不引用，由 App 接线。

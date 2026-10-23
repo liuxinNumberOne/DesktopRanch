@@ -5,16 +5,23 @@ import GameCore
 /// 面板是非激活窗口，只放点击类控件，不放需要键盘输入的内容。
 final class SettingsViewController: PanelContentViewController {
     private let pinnedCheckbox = NSButton(checkboxWithTitle: "牧场始终置顶", target: nil, action: nil)
+    private let cleanCheckbox = NSButton(checkboxWithTitle: "隐藏钱袋、便便、金币、状态", target: nil, action: nil)
     private let heightControl = NSSegmentedControl(labels: ["小", "中", "大"],
                                                    trackingMode: .selectOne,
                                                    target: nil,
                                                    action: nil)
     private let screenPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let animalSizeControl = NSSegmentedControl(labels: ["小", "中", "大"],
+                                                      trackingMode: .selectOne,
+                                                      target: nil,
+                                                      action: nil)
     private let resetButton = ActionButton(title: "重置存档")
     private let statusLabel = NSTextField(labelWithString: "")
     private var isAwaitingResetConfirm = false
 
     private static let heightOptions: [CGFloat] = [100, 120, 150]
+    /// 小 = 面积 1/4（线性 0.5）、中 = 0.75、大 = 1
+    private static let animalScaleOptions: [CGFloat] = [0.5, 0.75, 1]
 
     override func loadView() {
         let root = NSView()
@@ -22,18 +29,26 @@ final class SettingsViewController: PanelContentViewController {
 
         pinnedCheckbox.font = .systemFont(ofSize: 11.5)
         pinnedCheckbox.contentTintColor = UIStyle.primaryText
+        cleanCheckbox.font = .systemFont(ofSize: 11.5)
+        cleanCheckbox.contentTintColor = UIStyle.primaryText
 
         heightControl.segmentStyle = .rounded
         heightControl.selectedSegment = 1
 
         screenPopup.font = .systemFont(ofSize: 11.5)
+        animalSizeControl.segmentStyle = .rounded
+        animalSizeControl.selectedSegment = 2
 
         pinnedCheckbox.target = self
         pinnedCheckbox.action = #selector(pinnedChanged)
+        cleanCheckbox.target = self
+        cleanCheckbox.action = #selector(cleanModeChanged)
         heightControl.target = self
         heightControl.action = #selector(heightChanged)
         screenPopup.target = self
         screenPopup.action = #selector(screenChanged)
+        animalSizeControl.target = self
+        animalSizeControl.action = #selector(animalSizeChanged)
         resetButton.handler = { [weak self] in self?.handleResetTapped() }
         statusLabel.font = .systemFont(ofSize: 10.5)
         statusLabel.textColor = UIStyle.secondaryText
@@ -41,7 +56,9 @@ final class SettingsViewController: PanelContentViewController {
 
         let grid = NSGridView(views: [
             [makeTitleLabel("置顶"), pinnedCheckbox],
+            [makeTitleLabel("纯净"), cleanCheckbox],
             [makeTitleLabel("牧场高度"), heightControl],
+            [makeTitleLabel("动物大小"), animalSizeControl],
             [makeTitleLabel("显示屏幕"), screenPopup],
             [makeTitleLabel("重置存档"), resetButton],
         ])
@@ -75,6 +92,7 @@ final class SettingsViewController: PanelContentViewController {
         let settings = session.windowSettings
 
         pinnedCheckbox.state = settings.isPinned ? .on : .off
+        cleanCheckbox.state = settings.isCleanMode ? .on : .off
         heightControl.selectedSegment = Self.heightOptions.firstIndex(of: settings.stripHeight) ?? 1
 
         screenPopup.removeAllItems()
@@ -88,6 +106,8 @@ final class SettingsViewController: PanelContentViewController {
             screenPopup.selectItem(at: 0)
         }
 
+        animalSizeControl.selectedSegment = Self.animalScaleOptions.firstIndex(of: settings.animalScale) ?? 2
+
         resetButton.title = isAwaitingResetConfirm ? "再点一次确认重置" : "重置存档"
     }
 
@@ -97,10 +117,20 @@ final class SettingsViewController: PanelContentViewController {
         session.updateWindowSettings { $0.isPinned = pinnedCheckbox.state == .on }
     }
 
+    @objc private func cleanModeChanged() {
+        session.updateWindowSettings { $0.isCleanMode = cleanCheckbox.state == .on }
+    }
+
     @objc private func heightChanged() {
         let index = heightControl.selectedSegment
         guard Self.heightOptions.indices.contains(index) else { return }
         session.updateWindowSettings { $0.stripHeight = Self.heightOptions[index] }
+    }
+
+    @objc private func animalSizeChanged() {
+        let index = animalSizeControl.selectedSegment
+        guard Self.animalScaleOptions.indices.contains(index) else { return }
+        session.updateWindowSettings { $0.animalScale = Self.animalScaleOptions[index] }
     }
 
     @objc private func screenChanged() {
