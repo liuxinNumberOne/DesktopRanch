@@ -31,7 +31,7 @@
 | A6 | **时间可注入**：GameCore 不调用 `Date()`，由调用方传入 `now`；两次 tick 间隔 > 60s（休眠/卡死）按离线规则结算；时间倒退按 0 处理 | 离线结算与在线 tick 走同一套可测逻辑；防止系统休眠造成"在线产便便"的不公平 | 📐 M1 |
 | A7 | **商店/牧场/设置等复杂 UI 用 AppKit 独立浮动面板**（非激活 NSPanel，锚定在牧场条上方）；牧场条内只放轻量 HUD（右侧小屋、左侧路灯，见 7.1） | 120pt 条状窗口塞不下表单类 UI；AppKit 控件文本渲染、滚动、布局远强于 SKLabel 手搓 | 📐 M1 |
 | A8 | **存档 = 单个 JSON + 版本号 + 原子写 + 一份备份**；迁移函数为纯函数放 GameCore | 零依赖、可人工查看修档、可单测迁移 | 📐 M1 |
-| A9 | **素材用 `Assets.xcassets` 内的 `.spriteatlas`**，按动物分 atlas，nearest 过滤 | 编译期打包成纹理图集，SpriteKit 原生加载，减少 draw call | 📐 M2 |
+| A9 | **素材用 `Assets.xcassets` 内的 `.spriteatlas`**，按动物分 atlas，nearest 过滤 | 编译期打包成纹理图集，SpriteKit 原生加载，减少 draw call | ✅ |
 | A10 | **数值类型**：金币 `Int`（64 位）；产出按 `Double` 累积器计算，落地时取整，余数留存 | 倍率（1.3/1.7/抚摸 +10%）必然产生小数，累积器避免长期取整损失 | 📐 M1 |
 | A11 | **随机数可注入**：GameCore 只用 `RandomSource` 协议，生产用系统随机，测试用固定种子 | 繁育概率、便便间隔可确定性测试 | 📐 M1 |
 | A12 | **全部数值集中在单个 `balance.json5`，它是数值的唯一来源**；App 读取为 `Data`（外部覆盖文件优先，见 11.2）后交给 GameCore 解码 + 校验；校验失败报出具体字段并沿用上一份有效配置（内置配置都无效时启动即报错） | 方便手改、改一处即生效；GameCore 不碰 Bundle 与文件系统 | ✅ 文件已建 / 📐 加载 M1 |
@@ -333,7 +333,7 @@ xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch test   # 单元�
 | M0 技术验证 ✅ | 透明置顶条 + 占位精灵 + 点击穿透 + 菜单栏 | 已完成 |
 | M0.5 工程基建 ✅ | 补 `.gitignore`；新增 GameCore framework 与 GameCoreTests target 并加入共享 scheme；穿透判定改为按名称/协议；隐藏/遮挡时暂停渲染；屏幕参数变化重排 | `build` 与 `test` 均通过；隐藏牧场后 CPU 0.0%；多屏/Dock 重排待肉眼确认 |
 | M1 核心循环 ✅ | GameCore 模型/引擎/饱腹投喂/成长/钱袋产币/栏位/离线结算/存档；Data JSON（兔子、小猫、狐狸）；小屋 HUD、输入模式、WorldPresenter、动物行为；商店/牧场/欢迎回来面板；调试菜单 | GDD M1 验收通过（用户实机确认）+ 63 个单测 + 重启不丢档 |
-| M2 照料与互动 + 素材（= 基础版 v1.0） | 便便/健康/药品、拖拽掉币、中键跟随、路灯收起、设置面板基础项；鹦鹉/羊驼；SpriteCatalog + 正式素材 | GDD M2 验收 |
+| M2 照料与互动 + 素材（= 基础版 v1.0） ✅ | 便便/健康/药品、拖拽掉币、中键跟随、路灯收起、设置面板；鹦鹉/羊驼/大熊猫；SpriteCatalog + 正式素材 | 单测通过，性能已记录；画面由用户确认后再合入 `main` 并打 `v1.0.0` |
 | M3 扩展 | 繁育、设施、装饰；ScreenLayout 支持手动选屏与贴边/长度调节 | GDD M3 验收 |
 | M4 打磨与打包 | 音效、设置面板（UserDefaults）、登录项引导、Universal Release 打包脚本 | 在一台 Intel/macOS 12 机器上实测可运行 |
 

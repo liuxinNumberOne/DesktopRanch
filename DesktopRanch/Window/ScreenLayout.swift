@@ -11,7 +11,7 @@ enum ScreenLayout {
     /// 不用 NSScreen.main：后者是当前焦点窗口所在屏幕，切换 App 时牧场条会乱跳。
     /// screens.first 是带菜单栏的主屏；插拔显示器由 didChangeScreenParametersNotification 触发重排。
     /// 设置面板手动选屏时优先用它；nil 走自动规则
-    static var manualScreenIndex: Int? = ProcessInfo.processInfo.environment["DR_SCREEN"].flatMap(Int.init)
+    static var manualScreenIndex: Int?
 
     static var targetScreen: NSScreen? {
         let screens = NSScreen.screens

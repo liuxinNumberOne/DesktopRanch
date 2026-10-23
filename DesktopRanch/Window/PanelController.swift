@@ -65,9 +65,6 @@ final class PanelController {
 
     func show() {
         applyScreenLayout()
-        if ProcessInfo.processInfo.environment["DR_PAUSE"] == "1" {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.skView.isPaused = true }
-        }
         panel.orderFrontRegardless()
         markInteraction()
         updateRenderingState()
@@ -196,7 +193,6 @@ final class PanelController {
 
     /// 轮询而非监听 mouseMoved：鼠标静止时动物也可能走到光标下或走开。
     private func startPassthroughTracking() {
-        if ProcessInfo.processInfo.environment["DR_NO_POLL"] == "1" { return }
         guard passthroughTimer == nil else { return }
         let timer = Timer(timeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
             self?.updatePassthrough()
@@ -267,14 +263,7 @@ final class PanelController {
 
     /// 空闲超过 10s 降到 15fps；投喂模式保持 30fps，避免光标/撒食反馈发滞。
     private func updateFrameRate() {
-        let target: Int
-        if let forced = ProcessInfo.processInfo.environment["DR_FPS"].flatMap(Int.init) {
-            target = forced
-        } else if scene.wantsFullMouseCapture {
-            target = 30
-        } else {
-            target = Date().timeIntervalSince(lastInteractionAt) > 10 ? 15 : 30
-        }
+        let target = scene.wantsFullMouseCapture || Date().timeIntervalSince(lastInteractionAt) <= 10 ? 30 : 15
         guard currentFrameRate != target else { return }
         currentFrameRate = target
         skView.preferredFramesPerSecond = target
