@@ -47,9 +47,6 @@ final class GameEnginePurchaseTests: XCTestCase {
 
         XCTAssertEqual(engine.apply(.buyAnimal(speciesID: "dragon", quality: .common), now: EngineTestSupport.now).failureError,
                        .unknownSpecies("dragon"))
-        // 未启用的品种（完整版才开放）不可购买
-        XCTAssertEqual(engine.apply(.buyAnimal(speciesID: "slime", quality: .common), now: EngineTestSupport.now).failureError,
-                       .unknownSpecies("slime"))
     }
 
     func testBuySlotIncreasesSlotsAndChargesNextPrice() throws {

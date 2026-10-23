@@ -10,6 +10,7 @@ public struct GameState: Codable, Equatable {
     public var animals: [AnimalState]
     public var groundItems: [GroundItem]
     public var facilities: [String: FacilityState]
+    public var decorations: [DecorationState]
     public var nextEntityID: UInt64
     public var lastTickAt: Date
 
@@ -22,7 +23,8 @@ public struct GameState: Codable, Equatable {
                 groundItems: [GroundItem],
                 facilities: [String: FacilityState],
                 nextEntityID: UInt64,
-                lastTickAt: Date) {
+                lastTickAt: Date,
+                decorations: [DecorationState] = []) {
         self.wallet = wallet
         self.lifetimeEarned = lifetimeEarned
         self.unlockedSlots = unlockedSlots
@@ -31,8 +33,21 @@ public struct GameState: Codable, Equatable {
         self.animals = animals
         self.groundItems = groundItems
         self.facilities = facilities
+        self.decorations = decorations
         self.nextEntityID = nextEntityID
         self.lastTickAt = lastTickAt
+    }
+}
+
+public struct DecorationState: Codable, Equatable {
+    public let id: DecorationID
+    public let itemID: String
+    public var xPercent: Double
+
+    public init(id: DecorationID, itemID: String, xPercent: Double) {
+        self.id = id
+        self.itemID = itemID
+        self.xPercent = xPercent
     }
 }
 

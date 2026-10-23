@@ -118,6 +118,18 @@ struct BalanceDocument: Decodable {
         let list: [Facility]
     }
 
+    struct DecorationsSection: Decodable {
+        struct Item: Decodable {
+            let id: String
+            let name: String
+            let price: Int
+            let pixels: Int
+        }
+
+        let refundPercent: Double
+        let items: [Item]
+    }
+
     struct Targets: Decodable {
         let firstAdultWithinMinutes: Double
         let buyFoxWithinMinutes: Double
@@ -138,6 +150,7 @@ struct BalanceDocument: Decodable {
     let offline: Offline
     let release: Release
     let facilities: FacilitiesSection
+    let decorations: DecorationsSection
     let names: [String]
     let targets: Targets
 }

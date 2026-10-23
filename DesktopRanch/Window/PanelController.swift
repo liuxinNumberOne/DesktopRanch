@@ -105,6 +105,19 @@ final class PanelController {
             mode = .medicine(itemID: itemID)
         }
 
+        beginInputMode(mode, log: "进入\(item.kind == .food ? "投喂" : "用药")模式：\(itemID)")
+    }
+
+    /// 装饰摆放：整条牧场接管，点击地面落位。
+    func enterDecorationMode(itemID: String) {
+        guard let decoration = session.config.decoration(id: itemID) else {
+            scene.showToast("未知装饰")
+            return
+        }
+        beginInputMode(.decorating(itemID: itemID), log: "进入装饰摆放模式：\(decoration.id)")
+    }
+
+    private func beginInputMode(_ mode: RanchScene.InputMode, log: String) {
         scene.house?.setMenuExpanded(false)
         scene.setInputMode(mode)
         itemModeHasEnteredStrip = false
@@ -113,7 +126,7 @@ final class PanelController {
         panel.ignoresMouseEvents = false
         pushItemCursorIfNeeded()
         resetItemModeTimer()
-        Self.logger.info("进入\(item.kind == .food ? "投喂" : "用药", privacy: .public)模式：\(itemID, privacy: .public)")
+        Self.logger.info("\(log, privacy: .public)")
     }
 
     func exitItemMode() {
@@ -123,7 +136,7 @@ final class PanelController {
             stopItemModeTimer()
             popItemCursorIfNeeded()
             updatePassthrough()
-            Self.logger.info("退出投喂/用药模式")
+            Self.logger.info("退出投喂/用药/装饰模式")
             return
         }
     }
@@ -158,7 +171,7 @@ final class PanelController {
         isItemCursorPushed = true
     }
 
-    /// 投喂模式显示食物图标，用药模式显示药品图标；缺图时回退十字光标。
+    /// 投喂模式显示食物图标，用药模式显示药品图标，装饰模式显示装饰图标；缺图时回退十字光标。
     private func activeItemTexture() -> SKTexture? {
         switch scene.inputMode {
         case .normal:
@@ -167,6 +180,8 @@ final class PanelController {
             return SpriteCatalog.food(itemID: itemID)
         case let .medicine(itemID):
             return SpriteCatalog.ui(itemID)
+        case let .decorating(itemID):
+            return SpriteCatalog.ui("decor_\(itemID)")
         }
     }
 
@@ -282,10 +297,12 @@ final class PanelController {
         skView.frame = NSRect(origin: .zero, size: rect.size)
     }
 
-    /// 应用设置面板的窗口偏好：置顶、牧场高度、显示屏幕
+    /// 应用设置面板的窗口偏好：置顶、牧场高度/长度/位置、显示屏幕
     func apply(settings: WindowSettings) {
         panel.level = settings.isPinned ? .statusBar : .normal
         ScreenLayout.stripHeight = settings.stripHeight
+        ScreenLayout.stripWidthPercent = settings.stripWidthPercent
+        ScreenLayout.horizontalAlignment = settings.horizontalAlignment
         ScreenLayout.manualScreenIndex = settings.manualScreenIndex
         scene.setAnimalScale(settings.animalScale)
         scene.setCleanMode(settings.isCleanMode)
@@ -396,6 +413,18 @@ extension PanelController: RanchSceneDelegate {
         switch session.send(.useMedicine(animalID: animalID, itemID: itemID)) {
         case .success:
             scene.showToast("已用药")
+        case let .failure(error):
+            scene.showToast(error.description)
+        }
+        resetItemModeTimer()
+    }
+
+    func ranchScene(_ scene: RanchScene, didPlaceDecoration itemID: String, xPercent: Double) {
+        switch session.send(.buyDecoration(itemID: itemID, xPercent: xPercent)) {
+        case .success:
+            let name = session.config.decoration(id: itemID)?.name ?? "装饰"
+            scene.showToast("已摆放 \(name)")
+            exitItemMode()
         case let .failure(error):
             scene.showToast(error.description)
         }

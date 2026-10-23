@@ -5,14 +5,14 @@ final class ConfigDecodingTests: XCTestCase {
     func testRealBalanceFileDecodes() throws {
         let config = try GameConfigDecoder.decode(TestBalance.data())
 
-        XCTAssertEqual(config.version, 1)
+        XCTAssertEqual(config.version, 2)
         XCTAssertEqual(config.start.wallet, 100)
         XCTAssertEqual(config.start.giftAnimalID, "rabbit")
         XCTAssertEqual(config.start.quickFoodID, "carrot")
         XCTAssertEqual(config.slots.initial, 4)
         XCTAssertEqual(config.maxSlots, 30)
         XCTAssertEqual(config.animals.count, 9)
-        XCTAssertEqual(config.enabledAnimals.map(\.id), ["rabbit", "cat", "fox", "parrot", "alpaca", "panda"])
+        XCTAssertEqual(config.enabledAnimals.map(\.id), ["rabbit", "cat", "fox", "parrot", "alpaca", "panda", "slime", "zombie", "turtle"])
 
         let rabbit = try XCTUnwrap(config.animal(id: "rabbit"))
         XCTAssertEqual(rabbit.growthSeconds, 600, accuracy: 0.0001)
@@ -49,6 +49,10 @@ final class ConfigDecodingTests: XCTestCase {
         XCTAssertEqual(config.tier(for: .rainbow)?.coinMultiplier, 3.0)
         XCTAssertEqual(config.quality.priceBase, 2.5)
 
+        XCTAssertEqual(config.decorations.list.count, 3)
+        XCTAssertEqual(config.decorations.list.map(\.id), ["flower", "fence", "sign"])
+        XCTAssertEqual(config.decorations.refundPercent, 50)
+
         XCTAssertEqual(config.names.count, 20)
         XCTAssertEqual(config.targets.firstAdultWithinMinutes, 10)
         XCTAssertEqual(config.targets.slotsAtLeastAfter72h, 8)
@@ -56,9 +60,9 @@ final class ConfigDecodingTests: XCTestCase {
 
     func testUnsupportedVersionIsRejected() throws {
         let text = try TestBalance.text()
-        let mutated = replace(text, "version: 1,", with: "version: 2,")
+        let mutated = replace(text, "version: 2,", with: "version: 3,")
         XCTAssertThrowsError(try GameConfigDecoder.decode(Data(mutated.utf8))) { error in
-            XCTAssertEqual(error as? ConfigError, .unsupportedVersion(2))
+            XCTAssertEqual(error as? ConfigError, .unsupportedVersion(3))
         }
     }
 

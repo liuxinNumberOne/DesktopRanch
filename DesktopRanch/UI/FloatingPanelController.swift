@@ -130,9 +130,10 @@ final class FloatingPanelController {
             return NSRect(x: 720, y: ScreenLayout.stripHeight, width: size.width, height: size.height)
         }
         let visible = screen.visibleFrame
-        // 底边贴牧场条上沿；水平靠右，和牧场条右侧小屋对齐。
-        let x = max(visible.minX + 8, visible.maxX - size.width - rightInset)
-        let y = min(visible.minY + ScreenLayout.stripHeight, visible.maxY - size.height)
+        // 底边贴牧场条上沿；水平对齐牧场条右边缘（小屋），牧场缩窄/移动时面板跟着走。
+        let strip = ScreenLayout.stripRect(on: screen)
+        let x = max(visible.minX + 8, strip.maxX - size.width - rightInset)
+        let y = min(strip.minY + ScreenLayout.stripHeight, visible.maxY - size.height)
         return NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height)
     }
 

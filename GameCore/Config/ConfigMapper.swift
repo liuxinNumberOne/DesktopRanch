@@ -61,6 +61,13 @@ enum ConfigMapper {
                                            rarePercentPerLevel: facility.rarePercentPerLevel)
         }
 
+        let decorations = document.decorations.items.map { item in
+            GameConfig.Decoration(id: item.id,
+                                  name: item.name,
+                                  price: item.price,
+                                  pixels: item.pixels)
+        }
+
         return GameConfig(
             version: document.version,
             start: GameConfig.Start(wallet: document.start.wallet,
@@ -101,6 +108,8 @@ enum ConfigMapper {
             release: GameConfig.Release(refundPercent: document.release.refundPercent),
             facilities: GameConfig.Facilities(upgradePriceMultiplier: document.facilities.upgradePriceMultiplier,
                                               list: facilities),
+            decorations: GameConfig.Decorations(refundPercent: document.decorations.refundPercent,
+                                                 list: decorations),
             names: document.names,
             targets: GameConfig.Targets(firstAdultWithinMinutes: document.targets.firstAdultWithinMinutes,
                                         buyFoxWithinMinutes: document.targets.buyFoxWithinMinutes,

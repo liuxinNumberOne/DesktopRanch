@@ -9,6 +9,10 @@ struct WindowSettings: Equatable {
     var stripHeight: CGFloat = 100
     /// nil = 自动（有扩展屏用扩展屏，否则主屏）
     var manualScreenIndex: Int?
+    /// 牧场条宽度占屏幕可见宽度的百分比；设置面板可改成 50/75/100
+    var stripWidthPercent: CGFloat = 100
+    /// 牧场条在屏幕内的水平位置
+    var horizontalAlignment: ScreenLayout.HorizontalAlignment = .center
     /// 动物显示大小：0.5 = 小（面积 1/4）、0.75 = 中、1 = 大；默认小
     var animalScale: CGFloat = 0.5
     /// 纯净模式：隐藏钱袋/便便/金币/状态气泡等打扰元素
@@ -53,6 +57,8 @@ final class GameSession {
     var onUIRequest: ((GameUIRequest) -> Void)?
     /// UI 请求进入投喂/用药模式（Render 的输入模式由 PanelController 持有）
     var onEnterItemMode: ((String) -> Void)?
+    /// UI 请求进入装饰摆放模式
+    var onEnterDecorationMode: ((String) -> Void)?
     /// 窗口偏好变化（App 层接到 PanelController 上）
     var onWindowSettingsChanged: ((WindowSettings) -> Void)?
     private(set) var windowSettings = WindowSettings()

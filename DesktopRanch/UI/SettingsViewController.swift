@@ -1,7 +1,7 @@
 import AppKit
 import GameCore
 
-/// 设置面板基础项（ARCHITECTURE 7.2 / M2）：置顶、牧场高度、显示屏幕、重置存档。
+/// 设置面板：置顶、纯净模式、牧场高度/长度/水平位置、动物大小、显示屏幕、重置存档。
 /// 面板是非激活窗口，只放点击类控件，不放需要键盘输入的内容。
 final class SettingsViewController: PanelContentViewController {
     private let pinnedCheckbox = NSButton(checkboxWithTitle: "牧场始终置顶", target: nil, action: nil)
@@ -10,6 +10,14 @@ final class SettingsViewController: PanelContentViewController {
                                                    trackingMode: .selectOne,
                                                    target: nil,
                                                    action: nil)
+    private let widthControl = NSSegmentedControl(labels: ["50%", "75%", "100%"],
+                                                  trackingMode: .selectOne,
+                                                  target: nil,
+                                                  action: nil)
+    private let alignmentControl = NSSegmentedControl(labels: ["左", "中", "右"],
+                                                      trackingMode: .selectOne,
+                                                      target: nil,
+                                                      action: nil)
     private let screenPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let animalSizeControl = NSSegmentedControl(labels: ["小", "中", "大"],
                                                       trackingMode: .selectOne,
@@ -19,6 +27,8 @@ final class SettingsViewController: PanelContentViewController {
     private let statusLabel = NSTextField(labelWithString: "")
 
     private static let heightOptions: [CGFloat] = [100, 120, 150]
+    private static let widthOptions: [CGFloat] = [50, 75, 100]
+    private static let alignmentOptions: [ScreenLayout.HorizontalAlignment] = [.left, .center, .right]
     /// 小 = 面积 1/4（线性 0.5）、中 = 0.75、大 = 1
     private static let animalScaleOptions: [CGFloat] = [0.5, 0.75, 1]
 
@@ -34,6 +44,11 @@ final class SettingsViewController: PanelContentViewController {
         heightControl.segmentStyle = .rounded
         heightControl.selectedSegment = 1
 
+        widthControl.segmentStyle = .rounded
+        widthControl.selectedSegment = 2
+        alignmentControl.segmentStyle = .rounded
+        alignmentControl.selectedSegment = 1
+
         screenPopup.font = .systemFont(ofSize: 11.5)
         animalSizeControl.segmentStyle = .rounded
         animalSizeControl.selectedSegment = 2
@@ -44,6 +59,10 @@ final class SettingsViewController: PanelContentViewController {
         cleanCheckbox.action = #selector(cleanModeChanged)
         heightControl.target = self
         heightControl.action = #selector(heightChanged)
+        widthControl.target = self
+        widthControl.action = #selector(widthChanged)
+        alignmentControl.target = self
+        alignmentControl.action = #selector(alignmentChanged)
         screenPopup.target = self
         screenPopup.action = #selector(screenChanged)
         animalSizeControl.target = self
@@ -57,6 +76,8 @@ final class SettingsViewController: PanelContentViewController {
             [makeTitleLabel("置顶"), pinnedCheckbox],
             [makeTitleLabel("纯净"), cleanCheckbox],
             [makeTitleLabel("牧场高度"), heightControl],
+            [makeTitleLabel("牧场长度"), widthControl],
+            [makeTitleLabel("水平位置"), alignmentControl],
             [makeTitleLabel("动物大小"), animalSizeControl],
             [makeTitleLabel("显示屏幕"), screenPopup],
             [makeTitleLabel("重置存档"), resetButton],
@@ -93,6 +114,8 @@ final class SettingsViewController: PanelContentViewController {
         pinnedCheckbox.state = settings.isPinned ? .on : .off
         cleanCheckbox.state = settings.isCleanMode ? .on : .off
         heightControl.selectedSegment = Self.heightOptions.firstIndex(of: settings.stripHeight) ?? 1
+        widthControl.selectedSegment = Self.widthOptions.firstIndex(of: settings.stripWidthPercent) ?? 2
+        alignmentControl.selectedSegment = Self.alignmentOptions.firstIndex(of: settings.horizontalAlignment) ?? 1
 
         screenPopup.removeAllItems()
         screenPopup.addItem(withTitle: "自动（优先扩展屏）")
@@ -124,6 +147,18 @@ final class SettingsViewController: PanelContentViewController {
         let index = heightControl.selectedSegment
         guard Self.heightOptions.indices.contains(index) else { return }
         session.updateWindowSettings { $0.stripHeight = Self.heightOptions[index] }
+    }
+
+    @objc private func widthChanged() {
+        let index = widthControl.selectedSegment
+        guard Self.widthOptions.indices.contains(index) else { return }
+        session.updateWindowSettings { $0.stripWidthPercent = Self.widthOptions[index] }
+    }
+
+    @objc private func alignmentChanged() {
+        let index = alignmentControl.selectedSegment
+        guard Self.alignmentOptions.indices.contains(index) else { return }
+        session.updateWindowSettings { $0.horizontalAlignment = Self.alignmentOptions[index] }
     }
 
     @objc private func animalSizeChanged() {

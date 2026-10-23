@@ -129,6 +129,18 @@ public struct GameConfig: Equatable {
         public let list: [Facility]
     }
 
+    public struct Decoration: Equatable {
+        public let id: String
+        public let name: String
+        public let price: Int
+        public let pixels: Int
+    }
+
+    public struct Decorations: Equatable {
+        public let refundPercent: Double
+        public let list: [Decoration]
+    }
+
     public struct Targets: Equatable {
         public let firstAdultWithinMinutes: Double
         public let buyFoxWithinMinutes: Double
@@ -149,6 +161,7 @@ public struct GameConfig: Equatable {
     public let offline: Offline
     public let release: Release
     public let facilities: Facilities
+    public let decorations: Decorations
     public let names: [String]
     public let targets: Targets
 
@@ -170,6 +183,10 @@ public struct GameConfig: Equatable {
 
     public func facility(id: String) -> Facilities.Facility? {
         facilities.list.first { $0.id == id }
+    }
+
+    public func decoration(id: String) -> Decoration? {
+        decorations.list.first { $0.id == id }
     }
 
     public func tier(for quality: Quality) -> Tier? {

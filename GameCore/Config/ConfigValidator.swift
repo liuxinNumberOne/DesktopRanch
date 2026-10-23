@@ -39,6 +39,7 @@ enum ConfigValidator {
         try validateHealth(document.health)
         try validateOfflineAndRelease(document)
         try validateFacilities(document.facilities)
+        try validateDecorations(document.decorations)
         try validateNames(document.names)
         try validateTargets(document.targets)
     }
@@ -282,6 +283,31 @@ enum ConfigValidator {
             }
             if let rare = facility.rarePercentPerLevel, rare < 0 {
                 throw ConfigError.invalid(path: "\(path).rarePercentPerLevel", reason: "必须 >= 0")
+            }
+        }
+    }
+
+    private static func validateDecorations(_ decorations: BalanceDocument.DecorationsSection) throws {
+        if !(0...100).contains(decorations.refundPercent) {
+            throw ConfigError.invalid(path: "decorations.refundPercent", reason: "必须在 0~100 之间")
+        }
+        if decorations.items.isEmpty {
+            throw ConfigError.invalid(path: "decorations.items", reason: "不能为空")
+        }
+        var ids = Set<String>()
+        for (index, item) in decorations.items.enumerated() {
+            let path = "decorations.items[\(index)]"
+            if item.id.isEmpty {
+                throw ConfigError.invalid(path: "\(path).id", reason: "不能为空")
+            }
+            guard ids.insert(item.id).inserted else {
+                throw ConfigError.invalid(path: "\(path).id", reason: "重复的装饰 id \(item.id)")
+            }
+            if item.price <= 0 {
+                throw ConfigError.invalid(path: "\(path).price", reason: "必须 > 0")
+            }
+            if item.pixels <= 0 {
+                throw ConfigError.invalid(path: "\(path).pixels", reason: "必须 > 0")
             }
         }
     }

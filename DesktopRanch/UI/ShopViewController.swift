@@ -1,17 +1,18 @@
 import AppKit
 import GameCore
 
-/// 商店面板：动物 / 物品 / 设施 / 扩建四页。
+/// 商店面板：动物 / 物品 / 装饰 / 设施 / 扩建五页。
 /// 只发命令，价格、成长时长、产币等展示值全部从配置与引擎查询得到，不在这里写死数值。
 final class ShopViewController: PanelContentViewController {
     private enum Page: Int {
         case animals
         case items
+        case decorations
         case facilities
         case slots
     }
 
-    private let segmented = NSSegmentedControl(labels: ["动物", "物品", "设施", "扩建"],
+    private let segmented = NSSegmentedControl(labels: ["动物", "物品", "装饰", "设施", "扩建"],
                                                trackingMode: .selectOne,
                                                target: nil,
                                                action: nil)
@@ -20,9 +21,11 @@ final class ShopViewController: PanelContentViewController {
 
     private var animalRows: [ShopAnimalRowView] = []
     private var itemRows: [ShopItemRowView] = []
+    private var decorationRows: [ShopDecorationRowView] = []
     private var facilityRows: [ShopFacilityRowView] = []
     private var animalPage: NSView?
     private var itemPage: NSView?
+    private var decorationPage: NSView?
     private var facilityPage: NSView?
     private var slotPage: NSView?
 
@@ -47,7 +50,7 @@ final class ShopViewController: PanelContentViewController {
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(statusLabel)
 
-        let pages = [makeAnimalPage(), makeItemPage(), makeFacilityPage(), makeSlotPage()]
+        let pages = [makeAnimalPage(), makeItemPage(), makeDecorationPage(), makeFacilityPage(), makeSlotPage()]
         for page in pages {
             page.translatesAutoresizingMaskIntoConstraints = false
             pageContainer.addSubview(page)
@@ -60,8 +63,9 @@ final class ShopViewController: PanelContentViewController {
         }
         animalPage = pages[0]
         itemPage = pages[1]
-        facilityPage = pages[2]
-        slotPage = pages[3]
+        decorationPage = pages[2]
+        facilityPage = pages[3]
+        slotPage = pages[4]
 
         NSLayoutConstraint.activate([
             segmented.topAnchor.constraint(equalTo: root.topAnchor, constant: 9),
@@ -89,6 +93,7 @@ final class ShopViewController: PanelContentViewController {
         let slotsFull = state.animals.count >= state.unlockedSlots
         animalRows.forEach { $0.refresh(session: session, slotsFull: slotsFull) }
         itemRows.forEach { $0.refresh(session: session) }
+        decorationRows.forEach { $0.refresh(session: session) }
         facilityRows.forEach { $0.refresh(session: session) }
 
         slotCountLabel.stringValue = "当前栏位 \(state.unlockedSlots) / \(session.config.maxSlots)"
@@ -141,6 +146,23 @@ final class ShopViewController: PanelContentViewController {
         return UIBuild.scrollPage(document: stack)
     }
 
+    private func makeDecorationPage() -> NSView {
+        let stack = UIBuild.verticalStack()
+        var rows: [ShopDecorationRowView] = []
+        for spec in session.config.decorations.list {
+            let row = ShopDecorationRowView(
+                spec: spec,
+                onPlace: { [weak self] spec in self?.placeDecoration(spec: spec) },
+                onRemove: { [weak self] spec in self?.removeDecoration(spec: spec) }
+            )
+            rows.append(row)
+            stack.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
+        decorationRows = rows
+        return UIBuild.scrollPage(document: stack)
+    }
+
     private func makeFacilityPage() -> NSView {
         let stack = UIBuild.verticalStack()
         var rows: [ShopFacilityRowView] = []
@@ -156,8 +178,7 @@ final class ShopViewController: PanelContentViewController {
         return UIBuild.scrollPage(document: stack)
     }
 
-    private func handleFacilityButton(spec: GameConfig.Facilities.Facility) {
-        if session.engine.facilityLevel(spec.id) == nil {
+    private func handleFacilityButton(spec: GameConfig.Facilities.Facility) {        if session.engine.facilityLevel(spec.id) == nil {
             switch session.send(.buyFacility(facilityID: spec.id)) {
             case .success:
                 setStatus("已购买 \(spec.name)", isError: false)
@@ -171,6 +192,20 @@ final class ShopViewController: PanelContentViewController {
             case let .failure(error):
                 setStatus(error.description, isError: true)
             }
+        }
+        refresh()
+    }
+
+    private func placeDecoration(spec: GameConfig.Decoration) {
+        session.onEnterDecorationMode?(spec.id)
+    }
+
+    private func removeDecoration(spec: GameConfig.Decoration) {
+        switch session.send(.removeDecoration(itemID: spec.id)) {
+        case .success:
+            setStatus("已收回 \(spec.name)", isError: false)
+        case let .failure(error):
+            setStatus(error.description, isError: true)
         }
         refresh()
     }
@@ -236,6 +271,7 @@ final class ShopViewController: PanelContentViewController {
         let page = Page(rawValue: segmented.selectedSegment) ?? .animals
         animalPage?.isHidden = page != .animals
         itemPage?.isHidden = page != .items
+        decorationPage?.isHidden = page != .decorations
         facilityPage?.isHidden = page != .facilities
         slotPage?.isHidden = page != .slots
     }
@@ -556,5 +592,77 @@ private final class ShopFacilityRowView: NSView {
         default:
             return "自动生效"
         }
+    }
+}
+
+// MARK: - 装饰行
+
+private final class ShopDecorationRowView: NSView {
+    private let spec: GameConfig.Decoration
+    private let onPlace: (GameConfig.Decoration) -> Void
+    private let onRemove: (GameConfig.Decoration) -> Void
+    private let titleLabel = UIBuild.label(font: .systemFont(ofSize: 11.5, weight: .semibold))
+    private let detailLabel = UIBuild.label(font: .systemFont(ofSize: 9.5), color: UIStyle.secondaryText)
+    private let placeButton = ActionButton(title: "摆放")
+    private let removeButton = ActionButton(title: "收回")
+
+    init(spec: GameConfig.Decoration,
+         onPlace: @escaping (GameConfig.Decoration) -> Void,
+         onRemove: @escaping (GameConfig.Decoration) -> Void) {
+        self.spec = spec
+        self.onPlace = onPlace
+        self.onRemove = onRemove
+        super.init(frame: .zero)
+
+        wantsLayer = true
+        layer?.backgroundColor = UIStyle.rowBackground.cgColor
+        layer?.cornerRadius = 6
+
+        titleLabel.stringValue = spec.name
+        for view in [titleLabel, detailLabel, placeButton, removeButton] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
+        placeButton.handler = { [weak self] in
+            guard let self else { return }
+            self.onPlace(self.spec)
+        }
+        removeButton.handler = { [weak self] in
+            guard let self else { return }
+            self.onRemove(self.spec)
+        }
+
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 42),
+
+            titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: 6),
+            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: placeButton.leadingAnchor, constant: -6),
+
+            detailLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
+            detailLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            detailLabel.trailingAnchor.constraint(lessThanOrEqualTo: placeButton.leadingAnchor, constant: -6),
+
+            removeButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            removeButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            removeButton.widthAnchor.constraint(equalToConstant: 52),
+
+            placeButton.trailingAnchor.constraint(equalTo: removeButton.leadingAnchor, constant: -4),
+            placeButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            placeButton.widthAnchor.constraint(equalToConstant: 52),
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func refresh(session: GameSession) {
+        let owned = session.state.decorations.filter { $0.itemID == spec.id }.count
+        let refund = Int((Double(spec.price) * session.config.decorations.refundPercent / 100).rounded())
+        detailLabel.stringValue = "价格 \(UIFmt.coins(spec.price)) · 已摆放 \(owned)"
+        placeButton.isEnabled = session.state.wallet >= spec.price
+        removeButton.title = "收回 +\(UIFmt.coins(refund))"
+        removeButton.isEnabled = owned > 0
     }
 }

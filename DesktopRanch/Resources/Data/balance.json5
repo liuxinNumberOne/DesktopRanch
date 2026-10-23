@@ -8,7 +8,7 @@
 // 设计意图与规则说明见 GDD.md；改完建议跑一次经济模拟测试，看节奏是否偏离 targets。
 // 格式为 JSON5：可写注释、键名可不加引号、允许末尾逗号。
 {
-  version: 1,
+  version: 2,
 
   // ======================== 开局 ========================
   start: {
@@ -58,9 +58,9 @@
     { id: "parrot", name: "鹦鹉",   enabled: true,  price: 1000,  growthMinutes: 90,  coinAmount: 50,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "fly",    pixels: { adult: 12, baby: 9 } },
     { id: "alpaca", name: "羊驼",   enabled: true,  price: 2600,  growthMinutes: 180, coinAmount: 110,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "slow",   pixels: { adult: 20, baby: 14 } },
     { id: "panda",  name: "大熊猫", enabled: true,  price: 888,   growthMinutes: 120, coinAmount: 60,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "slow",   pixels: { adult: 24, baby: 16 } },
-    { id: "slime",  name: "史莱姆", enabled: false, price: 6500,  growthMinutes: 300, coinAmount: 240,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "bounce", pixels: { adult: 12, baby: 9 } },
-    { id: "zombie", name: "僵尸",   enabled: false, price: 16000, growthMinutes: 480, coinAmount: 520,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "slow",   pixels: { adult: 18, baby: 13 } },
-    { id: "turtle", name: "乌龟",   enabled: false, price: 40000, growthMinutes: 720, coinAmount: 1150, coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "crawl",  pixels: { adult: 16, baby: 11 } },
+    { id: "slime",  name: "史莱姆", enabled: true,  price: 6500,  growthMinutes: 300, coinAmount: 240,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "bounce", pixels: { adult: 12, baby: 9 } },
+    { id: "zombie", name: "僵尸",   enabled: true,  price: 16000, growthMinutes: 480, coinAmount: 520,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "slow",   pixels: { adult: 18, baby: 13 } },
+    { id: "turtle", name: "乌龟",   enabled: true,  price: 40000, growthMinutes: 720, coinAmount: 1150, coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "crawl",  pixels: { adult: 16, baby: 11 } },
   ],
 
   // ======================== 饱腹 ========================
@@ -124,7 +124,7 @@
     refundPercent: 50,         // 返还该品种该品质计价的百分之几
   },
 
-  // ======================== 设施（完整版） ========================
+  // ======================== 设施（M3） ========================
   facilities: {
     upgradePriceMultiplier: 2, // 升级价 = 购买价 × 2^当前等级
     list: [
@@ -134,6 +134,18 @@
       { id: "broom",   name: "魔法扫帚", price: 1500, intervalSeconds: [90, 75, 60, 45, 30] },
       // 布谷屋：每隔 intervalSeconds 给饱腹 < feedBelow 的动物撒一份食物（自动扣钱），Lv2 起用更好的已解锁食物
       { id: "cuckoo",  name: "布谷屋",   price: 3000, intervalSeconds: [300, 300, 300, 300, 300], feedBelow: 50 },
+    ],
+  },
+
+  // ======================== 装饰（M3） ========================
+  // 纯装饰，不占栏位、无玩法效果；商店“装饰”页选择后进入摆放模式，点击牧场地面放置。
+  // pixels：素材显示尺寸（像素 × PixelScale 3pt）
+  decorations: {
+    refundPercent: 50,          // 收回一件装饰返还购买价的百分之几
+    items: [
+      { id: "flower", name: "小花",   price: 120, pixels: 8 },
+      { id: "fence",  name: "木栅栏", price: 200, pixels: 8 },
+      { id: "sign",   name: "路牌",   price: 300, pixels: 8 },
     ],
   },
 

@@ -41,6 +41,10 @@ public final class GameEngine {
             return FacilitySystem.purchase(config: config, state: &state, facilityID: facilityID, now: now)
         case let .upgradeFacility(facilityID):
             return FacilitySystem.upgrade(config: config, state: &state, facilityID: facilityID, now: now)
+        case let .buyDecoration(itemID, xPercent):
+            return buyDecoration(itemID: itemID, xPercent: xPercent)
+        case let .removeDecoration(itemID):
+            return removeDecoration(itemID: itemID)
         }
     }
 
@@ -219,6 +223,37 @@ public final class GameEngine {
         state.wallet -= price
         state.unlockedSlots += 1
         return .success([.walletChanged])
+    }
+
+    private func buyDecoration(itemID: String, xPercent: Double) -> Result<[GameEvent], GameError> {
+        guard let decoration = config.decoration(id: itemID) else {
+            return .failure(.unknownDecoration(itemID))
+        }
+        guard state.wallet >= decoration.price else {
+            return .failure(.notEnoughCoins(required: decoration.price, current: state.wallet))
+        }
+
+        state.wallet -= decoration.price
+        let id = DecorationID(state.nextEntityID)
+        state.nextEntityID += 1
+        state.decorations.append(DecorationState(id: id,
+                                                  itemID: itemID,
+                                                  xPercent: min(max(xPercent, 0), 1)))
+        return .success([.walletChanged, .decorationAdded(id)])
+    }
+
+    private func removeDecoration(itemID: String) -> Result<[GameEvent], GameError> {
+        guard let decoration = config.decoration(id: itemID) else {
+            return .failure(.unknownDecoration(itemID))
+        }
+        guard let index = state.decorations.lastIndex(where: { $0.itemID == itemID }) else {
+            return .failure(.decorationNotOwned(itemID))
+        }
+
+        let removed = state.decorations.remove(at: index)
+        let refund = Int((Double(decoration.price) * config.decorations.refundPercent / 100).rounded())
+        state.wallet += refund
+        return .success([.walletChanged, .decorationRemoved(removed.id)])
     }
 
     private func setQuickFood(itemID: String) -> Result<[GameEvent], GameError> {

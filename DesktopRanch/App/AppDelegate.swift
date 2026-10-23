@@ -48,6 +48,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 floating?.close()
                 panel?.enterItemMode(itemID: itemID)
             }
+            // 商店里点装饰"摆放"：先关面板再进入地面摆放模式
+            session.onEnterDecorationMode = { [weak panel = controller, weak floating] itemID in
+                floating?.close()
+                panel?.enterDecorationMode(itemID: itemID)
+            }
             controller.show()
             panelController = controller
             statusItemController = StatusItemController(panelController: controller, session: session)

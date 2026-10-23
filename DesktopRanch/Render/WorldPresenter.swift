@@ -10,6 +10,7 @@ final class WorldPresenter {
     private var isCleanMode = false
     private var itemNodes: [GroundItemID: SKNode] = [:]
     private var facilityNodes: [String: FacilityNode] = [:]
+    private var decorationNodes: [DecorationID: DecorationNode] = [:]
     private var pendingFoodPosition: CGPoint?
 
     init(session: GameSession) {
@@ -47,6 +48,7 @@ final class WorldPresenter {
         for node in animalNodes.values {
             node.layout(groundY: groundY, bounds: bounds)
         }
+        layoutDecorations(in: size)
     }
 
     func animalNode(for id: AnimalID) -> AnimalNode? {
@@ -76,6 +78,10 @@ final class WorldPresenter {
         syncAnimals(state: state, bounds: bounds, groundY: groundY, now: now)
         syncItems(state: state, bounds: bounds, groundY: groundY)
         syncFacilities(state: state, bounds: bounds, groundY: groundY)
+        syncDecorations(state: state,
+                        bounds: bounds,
+                        groundY: groundY,
+                        scale: RanchLayout.scale(in: scene.size))
     }
 
     /// 行为计时每帧推进；节点对账只在 GameSession.stateRevision 变化时做。
@@ -161,6 +167,43 @@ final class WorldPresenter {
             let fraction = 0.2 + 0.18 * CGFloat(index)
             let x = bounds.minX + bounds.width * min(fraction, 0.85)
             node.place(groundY: groundY, x: x)
+        }
+    }
+
+    /// 装饰按活动区宽度百分比落位；窗口宽度/高度变化后仍跟随。
+    private func syncDecorations(state: GameState, bounds: CGRect, groundY: CGFloat, scale: CGFloat) {
+        guard let scene else { return }
+        let alive = Set(state.decorations.map(\.id))
+        for (id, node) in decorationNodes where !alive.contains(id) {
+            node.removeFromParent()
+            decorationNodes.removeValue(forKey: id)
+        }
+
+        for decoration in state.decorations {
+            guard let spec = session.config.decoration(id: decoration.itemID) else { continue }
+            let node: DecorationNode
+            if let existing = decorationNodes[decoration.id] {
+                node = existing
+            } else {
+                node = DecorationNode(decoration: decoration, spec: spec, displayScale: scale)
+                decorationNodes[decoration.id] = node
+                scene.worldRoot.addChild(node)
+            }
+            node.applyDisplayScale(scale)
+            node.place(groundY: groundY,
+                       x: bounds.minX + bounds.width * CGFloat(decoration.xPercent))
+        }
+    }
+
+    private func layoutDecorations(in size: CGSize) {
+        let bounds = RanchLayout.activityRect(in: size)
+        let groundY = RanchLayout.groundTop(in: size)
+        let scale = RanchLayout.scale(in: size)
+        for decoration in session.state.decorations {
+            guard let node = decorationNodes[decoration.id] else { continue }
+            node.applyDisplayScale(scale)
+            node.place(groundY: groundY,
+                       x: bounds.minX + bounds.width * CGFloat(decoration.xPercent))
         }
     }
 

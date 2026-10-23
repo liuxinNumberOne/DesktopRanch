@@ -54,3 +54,30 @@ public struct GroundItemID: RawRepresentable, Codable, Hashable, Comparable, Cus
         lhs.rawValue < rhs.rawValue
     }
 }
+
+public struct DecorationID: RawRepresentable, Codable, Hashable, Comparable, CustomStringConvertible {
+    public let rawValue: UInt64
+
+    public init(rawValue: UInt64) {
+        self.rawValue = rawValue
+    }
+
+    public init(_ rawValue: UInt64) {
+        self.rawValue = rawValue
+    }
+
+    public init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode(UInt64.self)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+
+    public var description: String { "decor#\(rawValue)" }
+
+    public static func < (lhs: DecorationID, rhs: DecorationID) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+}

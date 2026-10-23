@@ -11,6 +11,7 @@ final class SaveCodecTests: XCTestCase {
         state.groundItems = [GroundItem(id: GroundItemID(50),
                                         kind: .coin(value: 3),
                                         spawnedAt: Date(timeIntervalSince1970: 1_700_000_100))]
+        state.decorations = [DecorationState(id: DecorationID(60), itemID: "flower", xPercent: 0.25)]
         let savedAt = Date(timeIntervalSince1970: 1_700_000_123)
 
         let data = try SaveCodec.encode(state, savedAt: savedAt)
@@ -73,5 +74,24 @@ final class SaveCodecTests: XCTestCase {
                 return XCTFail("期望 malformed，实际 \(error)")
             }
         }
+    }
+
+    /// v2 存档没有 decorations 字段；迁移到 v3 后应补空数组并能正常读取
+    func testMigratesV2SaveAndAddsEmptyDecorations() throws {
+        let state = try EngineTestSupport.makeState()
+        let data = try SaveCodec.encode(state, savedAt: EngineTestSupport.now)
+        var object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["schemaVersion"] = 2
+
+        var legacyState = try XCTUnwrap(object["state"] as? [String: Any])
+        legacyState.removeValue(forKey: "decorations")
+        object["state"] = legacyState
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+
+        let file = try SaveCodec.decode(legacyData)
+
+        XCTAssertEqual(file.schemaVersion, SaveCodec.currentSchemaVersion)
+        XCTAssertTrue(file.state.decorations.isEmpty)
+        XCTAssertEqual(file.state, state)
     }
 }

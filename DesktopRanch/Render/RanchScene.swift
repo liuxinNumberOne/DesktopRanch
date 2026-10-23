@@ -6,6 +6,7 @@ protocol RanchSceneDelegate: AnyObject {
     func ranchScene(_ scene: RanchScene, requestedItemModeWith itemID: String)
     func ranchScene(_ scene: RanchScene, didDropFood itemID: String, at point: CGPoint)
     func ranchScene(_ scene: RanchScene, didUseMedicine itemID: String, on animalID: AnimalID)
+    func ranchScene(_ scene: RanchScene, didPlaceDecoration itemID: String, xPercent: Double)
     func ranchSceneRequestedExitItemMode(_ scene: RanchScene)
     func ranchSceneRequestedToggleCollapse(_ scene: RanchScene)
     func ranchScene(_ scene: RanchScene, showToast message: String)
@@ -17,6 +18,7 @@ final class RanchScene: SKScene {
         case normal
         case feeding(itemID: String)
         case medicine(itemID: String)
+        case decorating(itemID: String)
     }
 
     private static let groundEdgeColor = NSColor(calibratedRed: 0.28, green: 0.53, blue: 0.24, alpha: 0.85)
@@ -49,6 +51,7 @@ final class RanchScene: SKScene {
         case .normal: return nil
         case let .feeding(itemID): return itemID
         case let .medicine(itemID): return itemID
+        case let .decorating(itemID): return itemID
         }
     }
 
@@ -134,6 +137,17 @@ final class RanchScene: SKScene {
                 handleUIAction(named: name)
             } else if let animal = hit as? AnimalNode {
                 ranchDelegate?.ranchScene(self, didUseMedicine: itemID, on: animal.animalID)
+            }
+            return
+        case let .decorating(itemID):
+            if let name = hit?.name, name.hasPrefix("ui") {
+                handleUIAction(named: name)
+            } else {
+                let rect = RanchLayout.activityRect(in: size)
+                let xPercent = rect.width > 0 ? Double((point.x - rect.minX) / rect.width) : 0.5
+                ranchDelegate?.ranchScene(self,
+                                          didPlaceDecoration: itemID,
+                                          xPercent: min(max(xPercent, 0), 1))
             }
             return
         }
