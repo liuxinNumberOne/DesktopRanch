@@ -82,6 +82,7 @@ final class AnimalNode: SKSpriteNode {
         case "fox": return .systemBrown
         case "parrot": return .systemGreen
         case "alpaca": return .systemPurple
+        case "panda": return .systemGray
         case "slime": return .systemPink
         case "zombie": return .systemGray
         case "turtle": return .systemMint
@@ -171,6 +172,7 @@ final class AnimalNode: SKSpriteNode {
     func follow(toX x: CGFloat, dt: TimeInterval) {
         isBeingManaged = true
         removeAction(forKey: "move")
+        stopSleepBreath()
         alpha = 1
 
         let dx = x - position.x
@@ -301,16 +303,37 @@ final class AnimalNode: SKSpriteNode {
         hasArrivedAtFood = false
         switch next {
         case .idle:
+            stopSleepBreath()
             stopMotionExtras(animated: true)
             playAnim("idle", timePerFrame: 0.4)
         case .sleeping:
             stopMotionExtras(animated: true)
             playAnim("sleep", timePerFrame: 0.7)
+            startSleepBreath()
         case .wandering:
+            stopSleepBreath()
             playAnim("walk", timePerFrame: 0.12)
         case .eating:
+            stopSleepBreath()
             playAnim("walk", timePerFrame: 0.12)
         }
+    }
+
+    /// 睡眠帧本身是静态的，用透明度呼吸补一点“睡着”的感觉。
+    private func startSleepBreath() {
+        removeAction(forKey: "sleepBreath")
+        alpha = 0.6
+        let dim = SKAction.fadeAlpha(to: 0.48, duration: 1.4)
+        dim.timingMode = .easeInEaseOut
+        let bright = SKAction.fadeAlpha(to: 0.68, duration: 1.4)
+        bright.timingMode = .easeInEaseOut
+        run(.repeatForever(.sequence([dim, bright])), withKey: "sleepBreath")
+    }
+
+    private func stopSleepBreath() {
+        guard action(forKey: "sleepBreath") != nil else { return }
+        removeAction(forKey: "sleepBreath")
+        alpha = 1
     }
 
     private func playAnim(_ action: String, timePerFrame: TimeInterval) {

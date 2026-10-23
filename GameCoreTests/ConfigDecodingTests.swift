@@ -11,8 +11,8 @@ final class ConfigDecodingTests: XCTestCase {
         XCTAssertEqual(config.start.quickFoodID, "carrot")
         XCTAssertEqual(config.slots.initial, 4)
         XCTAssertEqual(config.maxSlots, 12)
-        XCTAssertEqual(config.animals.count, 8)
-        XCTAssertEqual(config.enabledAnimals.map(\.id), ["rabbit", "cat", "fox", "parrot", "alpaca"])
+        XCTAssertEqual(config.animals.count, 9)
+        XCTAssertEqual(config.enabledAnimals.map(\.id), ["rabbit", "cat", "fox", "parrot", "alpaca", "panda"])
 
         let rabbit = try XCTUnwrap(config.animal(id: "rabbit"))
         XCTAssertEqual(rabbit.growthSeconds, 600, accuracy: 0.0001)
@@ -23,6 +23,11 @@ final class ConfigDecodingTests: XCTestCase {
         XCTAssertEqual(rabbit.movement, .hop)
         XCTAssertEqual(rabbit.adultPixels, 14)
         XCTAssertEqual(rabbit.babyPixels, 10)
+
+        let panda = try XCTUnwrap(config.animal(id: "panda"))
+        XCTAssertEqual(panda.adultPixels, 24)
+        XCTAssertEqual(panda.babyPixels, 16)
+        XCTAssertEqual(panda.movement, .slow)
 
         XCTAssertEqual(config.fullness.decayPerSecond, 100.0 / 7200.0, accuracy: 1e-12)
         XCTAssertEqual(config.coins.petSeconds, 300)

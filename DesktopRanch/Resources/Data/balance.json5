@@ -52,6 +52,7 @@
     { id: "fox",    name: "狐狸",   enabled: true,  price: 400,   growthMinutes: 40,  coinAmount: 24,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "walk",   pixels: { adult: 16, baby: 11 } },
     { id: "parrot", name: "鹦鹉",   enabled: true,  price: 1000,  growthMinutes: 90,  coinAmount: 50,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "fly",    pixels: { adult: 12, baby: 9 } },
     { id: "alpaca", name: "羊驼",   enabled: true,  price: 2600,  growthMinutes: 180, coinAmount: 110,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "slow",   pixels: { adult: 20, baby: 14 } },
+    { id: "panda",  name: "大熊猫", enabled: true,  price: 888,   growthMinutes: 120, coinAmount: 60,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "slow",   pixels: { adult: 24, baby: 16 } },
     { id: "slime",  name: "史莱姆", enabled: false, price: 6500,  growthMinutes: 300, coinAmount: 240,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "bounce", pixels: { adult: 12, baby: 9 } },
     { id: "zombie", name: "僵尸",   enabled: false, price: 16000, growthMinutes: 480, coinAmount: 520,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "slow",   pixels: { adult: 18, baby: 13 } },
     { id: "turtle", name: "乌龟",   enabled: false, price: 40000, growthMinutes: 720, coinAmount: 1150, coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "crawl",  pixels: { adult: 16, baby: 11 } },

@@ -7,3 +7,6 @@ build/
 
 # macOS
 .DS_Store
+
+# AI 设计稿（仅作参考，最终素材在 Assets.xcassets）
+assets/generated/

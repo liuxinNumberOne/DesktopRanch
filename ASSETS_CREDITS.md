@@ -23,13 +23,21 @@
 | `Assets.xcassets/fox.spriteatlas/*` | 自绘像素狐（16×16 / 11×11） | DesktopRanch | 自有 | ✅ | 对齐 Tiny 描边风格 |
 | `Assets.xcassets/parrot.spriteatlas/*` | 自绘像素鹦鹉（12×12 / 9×9） | DesktopRanch | 自有 | ✅ | Tiny Farm 仅有鸡，颜色改为绿/红冠 |
 | `Assets.xcassets/alpaca.spriteatlas/*` | [LPC style farm animals](https://opengameart.org/content/lpc-style-farm-animals)（llama walk/eat 帧） | daneeklu (Daniel Eddeland) | CC-BY 3.0 | ✅ 需署名 | 128×128 源帧裁剪缩放到 20×20 / 14×14，10 色量化 |
+| `Assets.xcassets/panda.spriteatlas/*` | AI 生成设计稿（硅基流动 `Qwen/Qwen-Image`）+ 手工量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 大熊猫，24×24 / 16×16，6 色；源图 `panda_301.png`（坐姿）与 `panda_walk_302.png`（行走） |
 
 ## 授权速查
 
 - **CC0**（Kenney.nl 等）：可自由使用、修改、嵌入分发，无需署名。✅ 首选
 - **CC-BY**：可嵌入分发，需在本文件署名。✅
 - **itch.io 免费包**（如 Sprout Lands 免费版）：常见条款为"不可再分发素材本身"，嵌入 .app 分享给朋友前必须逐个核对 license 文件。⚠️ 拿不准就不用
-- **AI 生成**：记录生成工具与提示词，修帧后视为自有素材。✅
+- **AI 生成**：记录生成工具与提示词，修帧后视为自有素材。✅（本项目熊猫：硅基流动 `Qwen/Qwen-Image`，2026-10-23；源图在 `assets/generated/`，最终 24×24/16×16 由设计稿量化修帧得到）
+
+## AI 生成记录
+
+- 2026-10-23，硅基流动 `Qwen/Qwen-Image`，大熊猫：
+  - 坐姿源图 `panda_301.png`（seed 301）："像素风游戏精灵，侧面视角，圆滚滚的大熊猫，憨态可掬，四足站立，朝右，全身，黑白配色，黑色眼圈和耳朵，黑色部分用深灰表现体积，外轮廓用更深的棕黑色，纯白背景，1像素深色描边，有限色板（8-12色），平涂，无抗锯齿，无地面阴影，居中，16位像素游戏素材"
+  - 行走源图 `panda_walk_302.png`（seed 302）：同上，提示词改为"正在行走"
+  - 负向提示词：脚本默认（模糊、抗锯齿、渐变、写实、3D、文字、水印、背景、多个角色、裁切、多余肢体、地面阴影等）
 - **原作素材**：禁止。❌
 
 ## CC-BY 署名
@@ -38,4 +46,4 @@
 
 ## 素材进度说明（2026-10-23）
 
-基础版 5 种动物、便便、四种食物、药品和三个菜单图标已接入；动物贴图为自绘或 LPC llama（CC-BY 3.0，见上方署名），道具/菜单图标来自 Kenney Tiny Farm/Town/Dungeon（CC0）。完整版史莱姆/僵尸/乌龟与其余装饰仍待补。
+基础版 5 种动物 + 大熊猫 AI 自定义宠物、便便、四种食物、药品和三个菜单图标已接入；动物贴图为自绘、LPC llama（CC-BY 3.0）或 AI 生成（大熊猫），道具/菜单图标来自 Kenney Tiny Farm/Town/Dungeon（CC0）。完整版史莱姆/僵尸/乌龟与其余装饰仍待补。
