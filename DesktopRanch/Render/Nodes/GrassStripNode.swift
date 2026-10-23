@@ -8,6 +8,7 @@ final class GrassStripNode: SKNode {
     private static let largeHeight = referenceAnimalHeight * 0.18
 
     private var lastWidth: CGFloat = -1
+    private var lastScale: CGFloat = -1
 
     override init() {
         super.init()
@@ -19,11 +20,12 @@ final class GrassStripNode: SKNode {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 宽度变化时重建；脚底对齐场景底边。
-    func relayout(width: CGFloat) {
+    /// 宽度或缩放变化时重建；脚底对齐场景底边。
+    func relayout(width: CGFloat, scale: CGFloat = 1) {
         let w = width.rounded()
-        guard abs(w - lastWidth) > 0.5 else { return }
+        guard abs(w - lastWidth) > 0.5 || abs(scale - lastScale) > 0.001 else { return }
         lastWidth = w
+        lastScale = scale
         removeAllChildren()
 
         let smallTex = SpriteCatalog.ui("grass_small")
@@ -36,7 +38,7 @@ final class GrassStripNode: SKNode {
         while x < w - 2 {
             let useLarge = rng.nextUnit() < 0.42
             let texture = useLarge ? (largeTex ?? smallTex!) : (smallTex ?? largeTex!)
-            let targetH = useLarge ? Self.largeHeight : Self.smallHeight
+            let targetH = (useLarge ? Self.largeHeight : Self.smallHeight) * scale
             let aspect = texture.size().width / max(texture.size().height, 1)
             let targetW = max(targetH * aspect, 1)
 

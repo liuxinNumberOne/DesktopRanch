@@ -17,7 +17,6 @@ final class SettingsViewController: PanelContentViewController {
                                                       action: nil)
     private let resetButton = ActionButton(title: "重置存档")
     private let statusLabel = NSTextField(labelWithString: "")
-    private var isAwaitingResetConfirm = false
 
     private static let heightOptions: [CGFloat] = [100, 120, 150]
     /// 小 = 面积 1/4（线性 0.5）、中 = 0.75、大 = 1
@@ -108,7 +107,7 @@ final class SettingsViewController: PanelContentViewController {
 
         animalSizeControl.selectedSegment = Self.animalScaleOptions.firstIndex(of: settings.animalScale) ?? 2
 
-        resetButton.title = isAwaitingResetConfirm ? "再点一次确认重置" : "重置存档"
+        resetButton.title = "重置存档"
     }
 
     // MARK: - 控件事件
@@ -140,14 +139,32 @@ final class SettingsViewController: PanelContentViewController {
         }
     }
 
+    /// 重置存档是不可恢复操作：弹出输入框，必须原样输入「重置存档」才执行。
+    /// 面板本身是非激活窗口，这里会临时激活 App 以接收键盘输入，确认后立即失活。
     private func handleResetTapped() {
-        guard isAwaitingResetConfirm else {
-            isAwaitingResetConfirm = true
-            showStatus("重置会清空金币、动物与栏位且无法恢复，再点一次确认。", isError: true)
-            refresh()
+        NSApp.activate(ignoringOtherApps: true)
+
+        let alert = NSAlert()
+        alert.messageText = "重置存档"
+        alert.informativeText = "会清空金币、动物与栏位，且无法恢复。\n请输入「重置存档」确认。"
+        alert.alertStyle = .critical
+        alert.addButton(withTitle: "重置")
+        alert.addButton(withTitle: "取消")
+
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
+        field.placeholderString = "重置存档"
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+
+        let response = alert.runModal()
+        guard response == .alertFirstButtonReturn else { return }
+
+        let typed = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard typed == "重置存档" else {
+            showStatus("输入不匹配，未重置存档。", isError: true)
             return
         }
-        isAwaitingResetConfirm = false
+
         session.resetGame()
         showStatus("已重置存档，重新开始。", isError: false)
         refresh()

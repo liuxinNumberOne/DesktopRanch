@@ -5,12 +5,12 @@ import os
 /// 牧场窗口的用户偏好（M2 只在本次运行内生效；M4 再落 UserDefaults）。
 struct WindowSettings: Equatable {
     var isPinned = true
-    /// 牧场条高度（小/中/大）
-    var stripHeight: CGFloat = 120
+    /// 牧场条高度（小 100 / 中 120 / 大 150），默认小
+    var stripHeight: CGFloat = 100
     /// nil = 自动（有扩展屏用扩展屏，否则主屏）
     var manualScreenIndex: Int?
-    /// 动物显示大小：0.5 = 小（面积 1/4）、0.75 = 中、1 = 大
-    var animalScale: CGFloat = 1
+    /// 动物显示大小：0.5 = 小（面积 1/4）、0.75 = 中、1 = 大；默认小
+    var animalScale: CGFloat = 0.5
     /// 纯净模式：隐藏钱袋/便便/金币/状态气泡等打扰元素
     var isCleanMode = false
 }

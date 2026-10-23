@@ -298,16 +298,18 @@ final class RanchScene: SKScene {
     private func layoutForCurrentSize() {
         guard groundNode != nil else { return }
 
-        groundNode.size = CGSize(width: size.width, height: RanchLayout.soilHeight)
+        let scale = RanchLayout.scale(in: size)
+        groundNode.size = CGSize(width: size.width, height: RanchLayout.soilHeight(in: size))
         groundNode.position = .zero
-        grassStrip?.relayout(width: size.width)
+        grassStrip?.relayout(width: size.width, scale: scale)
         grassStrip?.isHidden = isCollapsed
 
         if let lamp = lampNode {
             if isCollapsed {
                 lamp.position = CGPoint(x: size.width / 2, y: size.height * 0.35)
             } else {
-                lamp.position = CGPoint(x: RanchLayout.lampWidth / 2 + 2, y: 0)
+                lamp.setScale(scale)
+                lamp.position = CGPoint(x: RanchLayout.lampWidth * scale / 2 + 2 * scale, y: 0)
             }
         }
 
@@ -317,17 +319,18 @@ final class RanchScene: SKScene {
         }
         house?.isHidden = false
 
+        // 小屋按基准尺寸建一次，整体 setScale 跟随牧场高度；不重建节点，避免菜单状态丢失
         let houseRect = RanchLayout.houseRect(in: size)
-        if let house, house.houseSize == houseRect.size {
-            house.position = houseRect.origin
-        } else {
-            house?.removeFromParent()
-            let node = HouseNode(size: houseRect.size)
-            node.position = houseRect.origin
-            addChild(node)
+        let house = house ?? {
+            let node = HouseNode(size: CGSize(width: RanchLayout.houseWidth,
+                                              height: RanchLayout.houseBaseHeight))
             wireHouse(node)
-            house = node
-        }
+            addChild(node)
+            self.house = node
+            return node
+        }()
+        house.position = houseRect.origin
+        house.setScale(scale)
 
         presenter.layoutChanged(in: size)
     }
