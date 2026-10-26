@@ -1,14 +1,17 @@
 import SpriteKit
 import GameCore
 
-/// 地面设施：按等级显示图标，动物从它前面走过（zPosition 在草之上、动物之下）。
+/// 地面设施（金钱蜂巢 / 布谷屋）：不显示等级，可拖动摆放；动物从它前面走过。
 final class FacilityNode: SKNode {
     let facilityID: String
+    let isDraggable: Bool
     private let sprite: SKSpriteNode
-    private let levelLabel = SKLabelNode(fontNamed: "Menlo-Bold")
 
-    init(facilityID: String, displaySize: CGFloat) {
+    var footprintWidth: CGFloat { sprite.size.width }
+
+    init(facilityID: String, displaySize: CGFloat, isDraggable: Bool) {
         self.facilityID = facilityID
+        self.isDraggable = isDraggable
         let texture = SpriteCatalog.facility(facilityID)
         sprite = SKSpriteNode(texture: texture, color: .clear,
                               size: CGSize(width: displaySize, height: displaySize))
@@ -19,25 +22,20 @@ final class FacilityNode: SKNode {
         sprite.anchorPoint = CGPoint(x: 0.5, y: 0)
         sprite.name = "facility"
         addChild(sprite)
-
-        levelLabel.fontSize = 8
-        levelLabel.fontColor = NSColor(calibratedWhite: 1, alpha: 0.92)
-        levelLabel.horizontalAlignmentMode = .center
-        levelLabel.verticalAlignmentMode = .bottom
-        levelLabel.position = CGPoint(x: 0, y: displaySize + 2)
-        levelLabel.name = "facility"
-        addChild(levelLabel)
     }
 
     required init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func apply(level: Int) {
-        levelLabel.text = "Lv\(level)"
-    }
-
     func place(groundY: CGFloat, x: CGFloat) {
         position = CGPoint(x: x.rounded(), y: groundY.rounded())
+    }
+
+    func drag(toX x: CGFloat, groundY: CGFloat, bounds: CGRect) {
+        let half = footprintWidth / 2
+        let lower = bounds.minX + half
+        let upper = max(bounds.maxX - half, lower)
+        position = CGPoint(x: min(max(x, lower), upper).rounded(), y: groundY.rounded())
     }
 }

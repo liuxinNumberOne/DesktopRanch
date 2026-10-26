@@ -5,7 +5,7 @@ final class ConfigDecodingTests: XCTestCase {
     func testRealBalanceFileDecodes() throws {
         let config = try GameConfigDecoder.decode(TestBalance.data())
 
-        XCTAssertEqual(config.version, 2)
+        XCTAssertEqual(config.version, 4)
         XCTAssertEqual(config.start.wallet, 100)
         XCTAssertEqual(config.start.giftAnimalID, "rabbit")
         XCTAssertEqual(config.start.quickFoodID, "carrot")
@@ -28,6 +28,16 @@ final class ConfigDecodingTests: XCTestCase {
         XCTAssertEqual(panda.adultPixels, 24)
         XCTAssertEqual(panda.babyPixels, 16)
         XCTAssertEqual(panda.movement, .slow)
+        // 大熊猫与乌龟等级互换：熊猫是高档，乌龟是低档
+        XCTAssertEqual(panda.price, 40_000)
+        XCTAssertEqual(panda.growthSeconds, 720 * 60)
+        XCTAssertEqual(panda.coinAmount, 1150)
+        XCTAssertEqual(panda.artStyle, .smooth)
+        let turtle = try XCTUnwrap(config.animal(id: "turtle"))
+        XCTAssertEqual(turtle.price, 888)
+        XCTAssertEqual(turtle.growthSeconds, 120 * 60)
+        XCTAssertEqual(turtle.coinAmount, 60)
+        XCTAssertEqual(turtle.artStyle, .pixel)
 
         XCTAssertEqual(config.fullness.decayPerSecond, 100.0 / 7200.0, accuracy: 1e-12)
         XCTAssertEqual(config.coins.petSeconds, 300)
@@ -60,9 +70,9 @@ final class ConfigDecodingTests: XCTestCase {
 
     func testUnsupportedVersionIsRejected() throws {
         let text = try TestBalance.text()
-        let mutated = replace(text, "version: 2,", with: "version: 3,")
+        let mutated = replace(text, "version: 4,", with: "version: 5,")
         XCTAssertThrowsError(try GameConfigDecoder.decode(Data(mutated.utf8))) { error in
-            XCTAssertEqual(error as? ConfigError, .unsupportedVersion(3))
+            XCTAssertEqual(error as? ConfigError, .unsupportedVersion(5))
         }
     }
 

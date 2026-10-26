@@ -116,8 +116,16 @@ final class ShopViewController: PanelContentViewController {
     private func makeAnimalPage() -> NSView {
         let stack = UIBuild.verticalStack()
         var rows: [ShopAnimalRowView] = []
-        for species in session.engine.availableAnimals {
-            for tier in session.config.quality.tiers where tier.purchasable {
+        // 品种按基础价从高到低；同品种内按星级从高到低
+        let speciesOrder = session.engine.availableAnimals.sorted {
+            $0.price != $1.price ? $0.price > $1.price : $0.id < $1.id
+        }
+        let tierOrder = session.config.quality.tiers
+            .filter(\.purchasable)
+            .sorted { $0.stars > $1.stars }
+
+        for species in speciesOrder {
+            for tier in tierOrder {
                 let row = ShopAnimalRowView(species: species, tier: tier) { [weak self] species, tier in
                     self?.buyAnimal(species: species, tier: tier)
                 }

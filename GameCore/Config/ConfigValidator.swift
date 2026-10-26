@@ -121,6 +121,10 @@ enum ConfigValidator {
             if !movementValues.contains(animal.movement) {
                 throw ConfigError.invalid(path: "\(path).movement", reason: "未知移动方式 \(animal.movement)")
             }
+            if let art = animal.art,
+               GameConfig.Animal.ArtStyle(rawValue: art) == nil {
+                throw ConfigError.invalid(path: "\(path).art", reason: "未知画风 \(art)（可选 pixel / smooth）")
+            }
             if animal.pixels.adult <= 0 || animal.pixels.baby <= 0 {
                 throw ConfigError.invalid(path: "\(path).pixels", reason: "像素尺寸必须 > 0")
             }
@@ -273,6 +277,18 @@ enum ConfigValidator {
                 }
                 for (level, seconds) in intervals.enumerated() where seconds <= 0 {
                     throw ConfigError.invalid(path: "\(path).intervalSeconds[\(level)]", reason: "必须 > 0")
+                }
+            }
+            if let beeCounts = facility.beeCounts {
+                if beeCounts.isEmpty {
+                    throw ConfigError.invalid(path: "\(path).beeCounts", reason: "不能为空")
+                }
+                for (level, count) in beeCounts.enumerated() where count <= 0 {
+                    throw ConfigError.invalid(path: "\(path).beeCounts[\(level)]", reason: "必须 > 0")
+                }
+                if let intervals = facility.intervalSeconds, intervals.count != beeCounts.count {
+                    throw ConfigError.invalid(path: "\(path).beeCounts",
+                                              reason: "长度必须与 intervalSeconds 一致（各等级一一对应）")
                 }
             }
             if let maxLevel = facility.maxLevel, maxLevel <= 0 {

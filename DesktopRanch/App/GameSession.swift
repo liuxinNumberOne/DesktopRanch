@@ -15,8 +15,8 @@ struct WindowSettings: Equatable {
     var horizontalAlignment: ScreenLayout.HorizontalAlignment = .center
     /// 动物显示大小：0.5 = 小（面积 1/4）、0.75 = 中、1 = 大；默认小
     var animalScale: CGFloat = 0.5
-    /// 纯净模式：隐藏钱袋/便便/金币/状态气泡等打扰元素
-    var isCleanMode = false
+    /// 纯净模式：隐藏钱袋/便便/金币/状态气泡等打扰元素；默认开启，可在设置里关掉
+    var isCleanMode = true
 }
 
 /// Render / UI 通过它向 App 层请求打开某个浮动面板；两侧互不引用，由 App 接线。

@@ -64,6 +64,30 @@ final class DecorationTests: XCTestCase {
         XCTAssertTrue(events.contains(.decorationRemoved(newest.id)))
     }
 
+    func testMoveDecorationUpdatesPositionAndClamps() throws {
+        let engine = try EngineTestSupport.makeEngine { $0.wallet = 500 }
+        _ = try engine.apply(.buyDecoration(itemID: "flower", xPercent: 0.2), now: start).get()
+        let decoration = try XCTUnwrap(engine.state.decorations.first)
+
+        let events = try engine.apply(.moveDecoration(id: decoration.id, xPercent: 0.75), now: start).get()
+        XCTAssertEqual(engine.state.decorations.first?.xPercent ?? -1, 0.75, accuracy: 1e-9)
+        XCTAssertTrue(events.isEmpty)
+
+        _ = try engine.apply(.moveDecoration(id: decoration.id, xPercent: 1.8), now: start).get()
+        XCTAssertEqual(engine.state.decorations.first?.xPercent ?? -1, 1, accuracy: 1e-9)
+    }
+
+    func testMoveDecorationRequiresExistingID() throws {
+        let engine = try EngineTestSupport.makeEngine { $0.wallet = 500 }
+
+        let result = engine.apply(.moveDecoration(id: DecorationID(999), xPercent: 0.5), now: start)
+
+        guard case let .failure(error) = result else {
+            return XCTFail("期望找不到装饰")
+        }
+        XCTAssertEqual(error, .decorationNotFound(DecorationID(999)))
+    }
+
     func testRemoveDecorationRequiresOwned() throws {
         let engine = try EngineTestSupport.makeEngine { $0.wallet = 500 }
 

@@ -9,16 +9,24 @@ enum SpriteCatalog {
 
     /// 动物贴图：`<species>_<stage>_<action>_<frame>`，如 `rabbit_adult_walk_0`。
     /// 每种动物一个同名 `.spriteatlas`。
-    static func animal(species: String, stage: String, action: String, frame: Int) -> SKTexture? {
+    static func animal(species: String,
+                       stage: String,
+                       action: String,
+                       frame: Int,
+                       smooth: Bool = false) -> SKTexture? {
         let name = "\(species)_\(stage)_\(action)_\(frame)"
-        return texture(named: name, preferredAtlas: atlas(named: species))
+        return texture(named: name, preferredAtlas: atlas(named: species), smooth: smooth)
     }
 
     /// 连续帧；缺帧即停。用于 `SKAction.animate`。
-    static func animalFrames(species: String, stage: String, action: String, maxFrames: Int = 8) -> [SKTexture] {
+    static func animalFrames(species: String,
+                             stage: String,
+                             action: String,
+                             maxFrames: Int = 8,
+                             smooth: Bool = false) -> [SKTexture] {
         var frames: [SKTexture] = []
         for i in 0..<maxFrames {
-            guard let tex = animal(species: species, stage: stage, action: action, frame: i) else { break }
+            guard let tex = animal(species: species, stage: stage, action: action, frame: i, smooth: smooth) else { break }
             frames.append(tex)
         }
         return frames
@@ -45,18 +53,24 @@ enum SpriteCatalog {
         return atlas
     }
 
-    private static func texture(named name: String, preferredAtlas: SKTextureAtlas) -> SKTexture? {
-        if let cached = cache[name] { return cached }
+    private static func texture(named name: String,
+                                preferredAtlas: SKTextureAtlas,
+                                smooth: Bool = false) -> SKTexture? {
+        // 同一张图按过滤方式缓存两份，避免平滑素材被像素缓存污染
+        let key = smooth ? name + "#smooth" : name
+        if let cached = cache[key] { return cached }
 
-        if preferredAtlas.textureNames.contains(name) {
-            let texture = PixelScale.nearest(preferredAtlas.textureNamed(name))
-            cache[name] = texture
+        func finish(_ texture: SKTexture) -> SKTexture {
+            texture.filteringMode = smooth ? .linear : .nearest
+            cache[key] = texture
             return texture
         }
 
+        if preferredAtlas.textureNames.contains(name) {
+            return finish(preferredAtlas.textureNamed(name))
+        }
+
         guard NSImage(named: name) != nil else { return nil }
-        let texture = PixelScale.nearest(SKTexture(imageNamed: name))
-        cache[name] = texture
-        return texture
+        return finish(SKTexture(imageNamed: name))
     }
 }

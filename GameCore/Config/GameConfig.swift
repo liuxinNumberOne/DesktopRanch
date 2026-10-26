@@ -28,6 +28,11 @@ public struct GameConfig: Equatable {
     }
 
     public struct Animal: Equatable {
+        public enum ArtStyle: String, CaseIterable, Equatable {
+            case pixel
+            case smooth
+        }
+
         public enum Movement: String, CaseIterable, Equatable {
             case walk
             case hop
@@ -47,6 +52,8 @@ public struct GameConfig: Equatable {
         public let bagPayouts: Int
         public let poopIntervalSeconds: ClosedRange<Double>
         public let movement: Movement
+        /// 画风：pixel = 最近邻；smooth = 线性过滤（非像素重绘素材）
+        public let artStyle: ArtStyle
         public let adultPixels: Int
         public let babyPixels: Int
     }
@@ -120,9 +127,18 @@ public struct GameConfig: Equatable {
             public let name: String
             public let price: Int
             public let intervalSeconds: [Double]
+            /// 各等级放出的蜜蜂数（金币蜂巢专属）
+            public let beeCounts: [Int]?
             public let maxLevel: Int?
             public let feedBelow: Double?
             public let rarePercentPerLevel: Double?
+
+            /// 指定等级放出的蜜蜂数；没有配置该字段或等级越界时返回 0
+            public func beeCount(level: Int) -> Int {
+                guard let beeCounts, !beeCounts.isEmpty else { return 0 }
+                let index = min(max(level - 1, 0), beeCounts.count - 1)
+                return beeCounts[index]
+            }
         }
 
         public let upgradePriceMultiplier: Double

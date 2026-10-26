@@ -85,6 +85,68 @@ final class FacilitySystemTests: XCTestCase {
         XCTAssertTrue(events.contains(.walletChanged))
     }
 
+    func testBeehiveBeeCountFollowsLevel() throws {
+        let config = try EngineTestSupport.config()
+        let beehive = try XCTUnwrap(config.facility(id: "beehive"))
+
+        XCTAssertEqual([1, 2, 3, 4, 5].map { beehive.beeCount(level: $0) }, [1, 3, 6, 10, 15])
+        // 越界取边界值
+        XCTAssertEqual(beehive.beeCount(level: 0), 1)
+        XCTAssertEqual(beehive.beeCount(level: 99), 15)
+    }
+
+    func testBeesCollectGroundCoinsUpToBeeCount() throws {
+        var state = try EngineTestSupport.makeState()
+        state.wallet = 0
+        state.animals[0].poopCountdown = 10_000
+        state.animals[0].storedCoins = 0
+        state.groundItems = (0..<5).map { index in
+            GroundItem(id: GroundItemID(UInt64(index)), kind: .coin(value: 7), spawnedAt: start)
+        }
+        state.facilities["beehive"] = FacilityState(level: 1, nextActionAt: start)
+        let engine = try EngineTestSupport.makeEngine(state: state)
+
+        let events = engine.tick(now: start.addingTimeInterval(1))
+
+        // Lv1 放 1 只蜜蜂 → 只捡 1 枚
+        XCTAssertEqual(engine.state.wallet, 7)
+        XCTAssertEqual(engine.state.groundItems.count, 4)
+        XCTAssertEqual(engine.state.lifetimeEarned, 7)
+        XCTAssertTrue(events.contains(.walletChanged))
+        XCTAssertTrue(events.contains(.groundItemRemoved(GroundItemID(0))))
+    }
+
+    func testHigherLevelBeehiveCollectsMoreCoins() throws {
+        var state = try EngineTestSupport.makeState()
+        state.wallet = 0
+        state.animals[0].poopCountdown = 10_000
+        state.groundItems = (0..<8).map { index in
+            GroundItem(id: GroundItemID(UInt64(index)), kind: .coin(value: 2), spawnedAt: start)
+        }
+        state.facilities["beehive"] = FacilityState(level: 2, nextActionAt: start)
+        let engine = try EngineTestSupport.makeEngine(state: state)
+
+        _ = engine.tick(now: start.addingTimeInterval(1))
+
+        // Lv2 放 3 只蜜蜂 → 捡 3 枚
+        XCTAssertEqual(engine.state.wallet, 6)
+        XCTAssertEqual(engine.state.groundItems.count, 5)
+    }
+
+    func testBeesDoNothingWithoutGroundCoins() throws {
+        var state = try EngineTestSupport.makeState()
+        state.wallet = 0
+        state.animals[0].poopCountdown = 10_000
+        state.animals[0].storedCoins = 0
+        state.facilities["beehive"] = FacilityState(level: 5, nextActionAt: start)
+        let engine = try EngineTestSupport.makeEngine(state: state)
+
+        let events = engine.tick(now: start.addingTimeInterval(1))
+
+        XCTAssertEqual(engine.state.wallet, 0)
+        XCTAssertFalse(events.contains(where: { if case .groundItemRemoved = $0 { return true }; return false }))
+    }
+
     // MARK: - 扫帚
 
     func testBroomClearsOnePoopAndGivesReward() throws {
@@ -189,8 +251,9 @@ final class FacilitySystemTests: XCTestCase {
         XCTAssertEqual(engine.state.wallet, 0)
         XCTAssertEqual(engine.state.animals[0].storedCoins, 50)
 
+        // 到点后：收走满袋 50 + 蜜蜂捡走溢出的那枚 5 金币
         _ = engine.tick(now: start.addingTimeInterval(60))
-        XCTAssertEqual(engine.state.wallet, 50)
+        XCTAssertEqual(engine.state.wallet, 55)
     }
 
     func testFacilityTimerIsSetOnFirstTickWhenMissing() throws {

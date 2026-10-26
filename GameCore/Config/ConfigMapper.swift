@@ -33,6 +33,7 @@ enum ConfigMapper {
                                      bagPayouts: animal.bagPayouts,
                                      poopIntervalSeconds: (animal.poopEveryMinutes[0] * 60)...(animal.poopEveryMinutes[1] * 60),
                                      movement: movement,
+                                     artStyle: GameConfig.Animal.ArtStyle(rawValue: animal.art ?? "pixel") ?? .pixel,
                                      adultPixels: animal.pixels.adult,
                                      babyPixels: animal.pixels.baby)
         }
@@ -56,6 +57,7 @@ enum ConfigMapper {
                                            name: facility.name,
                                            price: facility.price,
                                            intervalSeconds: facility.intervalSeconds ?? [],
+                                           beeCounts: facility.beeCounts,
                                            maxLevel: facility.maxLevel,
                                            feedBelow: facility.feedBelow,
                                            rarePercentPerLevel: facility.rarePercentPerLevel)

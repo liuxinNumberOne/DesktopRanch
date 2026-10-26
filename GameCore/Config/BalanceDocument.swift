@@ -43,6 +43,7 @@ struct BalanceDocument: Decodable {
         let bagPayouts: Int
         let poopEveryMinutes: [Double]
         let movement: String
+        let art: String?
         let pixels: Pixels
     }
 
@@ -109,6 +110,7 @@ struct BalanceDocument: Decodable {
             let name: String
             let price: Int
             let intervalSeconds: [Double]?
+            let beeCounts: [Int]?
             let maxLevel: Int?
             let feedBelow: Double?
             let rarePercentPerLevel: Double?

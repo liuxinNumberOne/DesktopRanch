@@ -10,7 +10,15 @@ final class WorldPresenter {
     private var isCleanMode = false
     private var itemNodes: [GroundItemID: SKNode] = [:]
     private var facilityNodes: [String: FacilityNode] = [:]
+    private var broomNode: BroomNode?
+    private var beeNodes: [BeeNode] = []
+    private var beeBounds: CGRect = .null
+    private var beeAltitude: ClosedRange<CGFloat> = 0...0
+    /// 已经摆过初始位置的设施；用户拖动后不再被状态同步覆盖
+    private var placedFacilityIDs: Set<String> = []
     private var decorationNodes: [DecorationID: DecorationNode] = [:]
+    /// 拖动中的装饰：对账时跳过它，免得 1s tick 把节点拉回旧位置
+    private var draggingDecorationID: DecorationID?
     private var pendingFoodPosition: CGPoint?
 
     init(session: GameSession) {
@@ -27,6 +35,15 @@ final class WorldPresenter {
         for node in itemNodes.values {
             node.isHidden = enabled
         }
+    }
+
+    /// 拖动装饰期间暂停该节点的位置对账，松手后由新位置写入状态
+    func beginDecorationDrag(_ id: DecorationID) {
+        draggingDecorationID = id
+    }
+
+    func endDecorationDrag() {
+        draggingDecorationID = nil
     }
 
     /// 设置里的动物大小：立即套用到已存在的节点，新建节点也用它
@@ -89,6 +106,24 @@ final class WorldPresenter {
         for node in animalNodes.values {
             node.tick(dt: dt)
         }
+        broomNode?.update(dt: dt)
+        updateBees(dt: dt)
+    }
+
+    /// 蜜蜂数量跟随蜂巢等级；有地面金币时优先飞向金币
+    private func updateBees(dt: TimeInterval) {
+        guard !beeNodes.isEmpty else { return }
+        let coinPoint = firstCoinPosition()
+        for bee in beeNodes {
+            bee.update(dt: dt, coinPoint: coinPoint)
+        }
+    }
+
+    private func firstCoinPosition() -> CGPoint? {
+        for (_, node) in itemNodes where node is CoinNode {
+            return node.position
+        }
+        return nil
     }
 
     private func syncAnimals(state: GameState, bounds: CGRect, groundY: CGFloat, now: Date) {
@@ -148,25 +183,57 @@ final class WorldPresenter {
     private func syncFacilities(state: GameState, bounds: CGRect, groundY: CGFloat) {
         guard let scene else { return }
         let owned = state.facilities.keys.sorted()
+
         for (id, node) in facilityNodes where !owned.contains(id) {
             node.removeFromParent()
             facilityNodes.removeValue(forKey: id)
+            placedFacilityIDs.remove(id)
+        }
+        if let broom = broomNode, !owned.contains("broom") {
+            broom.removeFromParent()
+            broomNode = nil
+            placedFacilityIDs.remove("broom")
         }
 
-        let size = CGFloat(16) * PixelScale.unit
-        for (index, id) in owned.enumerated() {
+        // 布谷屋与蜂巢：缩小一半、可拖动
+        let size = CGFloat(16) * PixelScale.unit * 0.5
+        var staticIndex = 0
+        for id in owned where id != "broom" {
             let node: FacilityNode
             if let existing = facilityNodes[id] {
                 node = existing
             } else {
-                node = FacilityNode(facilityID: id, displaySize: size)
+                node = FacilityNode(facilityID: id, displaySize: size, isDraggable: true)
                 facilityNodes[id] = node
                 scene.worldRoot.addChild(node)
             }
-            node.apply(level: state.facilities[id]?.level ?? 1)
-            let fraction = 0.2 + 0.18 * CGFloat(index)
-            let x = bounds.minX + bounds.width * min(fraction, 0.85)
-            node.place(groundY: groundY, x: x)
+
+            if !placedFacilityIDs.contains(id) {
+                let fraction = 0.2 + 0.2 * CGFloat(staticIndex)
+                node.place(groundY: groundY, x: bounds.minX + bounds.width * min(fraction, 0.85))
+                placedFacilityIDs.insert(id)
+            } else {
+                node.drag(toX: node.position.x, groundY: groundY, bounds: bounds)
+            }
+            staticIndex += 1
+        }
+
+        syncBees(state: state, bounds: bounds, groundY: groundY)
+
+        // 魔法扫帚：走动打扫的表现层节点
+        if owned.contains("broom") {
+            let height = CGFloat(26) * PixelScale.unit * 0.5
+            if broomNode == nil {
+                let broom = BroomNode(height: height)
+                broomNode = broom
+                scene.worldRoot.addChild(broom)
+            }
+            if !placedFacilityIDs.contains("broom") {
+                broomNode?.place(groundY: groundY, bounds: bounds, startX: bounds.minX + bounds.width * 0.5)
+                placedFacilityIDs.insert("broom")
+            } else {
+                broomNode?.layout(groundY: groundY, bounds: bounds)
+            }
         }
     }
 
@@ -180,6 +247,7 @@ final class WorldPresenter {
         }
 
         for decoration in state.decorations {
+            guard decoration.id != draggingDecorationID else { continue }
             guard let spec = session.config.decoration(id: decoration.itemID) else { continue }
             let node: DecorationNode
             if let existing = decorationNodes[decoration.id] {
@@ -200,10 +268,44 @@ final class WorldPresenter {
         let groundY = RanchLayout.groundTop(in: size)
         let scale = RanchLayout.scale(in: size)
         for decoration in session.state.decorations {
+            guard decoration.id != draggingDecorationID else { continue }
             guard let node = decorationNodes[decoration.id] else { continue }
             node.applyDisplayScale(scale)
             node.place(groundY: groundY,
                        x: bounds.minX + bounds.width * CGFloat(decoration.xPercent))
+        }
+    }
+
+    /// 蜜蜂数量 = 蜂巢当前等级的 beeCounts；未购买蜂巢时为 0
+    private func syncBees(state: GameState, bounds: CGRect, groundY: CGFloat) {
+        guard let scene else { return }
+        let level = state.facilities["beehive"]?.level ?? 0
+        let spec = session.config.facility(id: "beehive")
+        let desired = level > 0 ? (spec?.beeCount(level: level) ?? 0) : 0
+
+        while beeNodes.count > desired {
+            beeNodes.removeLast().removeFromParent()
+        }
+
+        // 蜜蜂只有上一版 1/4 大小
+        let size = CGFloat(7) * PixelScale.unit / 4
+        let altitude = (groundY + 26)...(groundY + max(scene.size.height * 0.55, 40))
+        while beeNodes.count < desired {
+            let bee = BeeNode(size: size)
+            let start = CGPoint(x: CGFloat.random(in: bounds.minX...max(bounds.maxX, bounds.minX + 1)),
+                                y: CGFloat.random(in: altitude))
+            bee.configure(bounds: bounds, altitudeRange: altitude, start: start)
+            scene.worldRoot.addChild(bee)
+            beeNodes.append(bee)
+        }
+
+        // 只在牧场尺寸/高度变化时更新飞行范围，避免每秒重置蜜蜂状态
+        if beeBounds != bounds || beeAltitude != altitude {
+            beeBounds = bounds
+            beeAltitude = altitude
+            for bee in beeNodes {
+                bee.configure(bounds: bounds, altitudeRange: altitude, start: bee.position)
+            }
         }
     }
 

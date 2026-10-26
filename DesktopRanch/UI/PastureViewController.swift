@@ -248,11 +248,25 @@ final class PastureViewController: PanelContentViewController {
         }
     }
 
+    /// 列表按当前单次产币从低到高排列（与详情「产出」同口径：含幼崽/生病折减）。
+    /// 同产出按入场顺序，避免排序不稳定导致行来回跳。
+    private func sortedByOutput(_ animals: [AnimalState]) -> [AnimalState] {
+        let engine = session.engine
+        var ordered = animals.enumerated().map { (index: $0.offset, animal: $0.element) }
+        ordered.sort { lhs, rhs in
+            let left = engine.coinPerPayout(for: lhs.animal)
+            let right = engine.coinPerPayout(for: rhs.animal)
+            if left != right { return left < right }
+            return lhs.index < rhs.index
+        }
+        return ordered.map { $0.animal }
+    }
+
     private func rebuildListIfNeeded() {
         let engine = session.engine
-        let animals = session.state.animals
+        let animals = sortedByOutput(session.state.animals)
         let signature = animals.map { animal in
-            "\(animal.id.rawValue):\(animal.name):\(engine.isAdult(animal) ? 1 : 0)"
+            "\(animal.id.rawValue):\(animal.name):\(engine.isAdult(animal) ? 1 : 0):\(engine.isSick(animal) ? 1 : 0)"
         }.joined(separator: "|")
         guard signature != listSignature else { return }
         listSignature = signature

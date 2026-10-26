@@ -1,13 +1,17 @@
 import AppKit
 import SpriteKit
 
-/// 屏幕底端水平铺满的静态草：小草（两叶）与大草（三叶）混排，脚底贴 y=0。
-/// 运行时合成一张整条纹理，只保留一个 SKSpriteNode；避免几百个草叶节点常驻。
+/// 屏幕底端水平铺满的静态草：写实风格细长草叶（每丛 2~3 片），运行时合成一张纹理。
+/// 用贝塞尔曲线画出弯曲、渐细的草叶并开启抗锯齿，不再走像素风；只在宽高变化时重绘。
 final class GrassStripNode: SKNode {
     /// 以成年兔显示高度为基准（GDD 14px × PixelScale）
     private static let referenceAnimalHeight = CGFloat(14) * PixelScale.unit
-    private static let smallHeight = referenceAnimalHeight * 0.10
-    private static let largeHeight = referenceAnimalHeight * 0.18
+    private static let smallHeight = referenceAnimalHeight * 0.25
+    private static let largeHeight = referenceAnimalHeight * 0.45
+    /// 丛间留空 = 丛宽的 0~2 倍随机
+    private static let gapRange: ClosedRange<CGFloat> = 0...2
+    /// 烘焙倍率：2x 贴图 + 线性过滤，保证 Retina 上也不发虚
+    private static let backingScale: CGFloat = 2
 
     private var lastWidth: CGFloat = -1
     private var lastScale: CGFloat = -1
@@ -22,7 +26,6 @@ final class GrassStripNode: SKNode {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 宽度或缩放变化时重建；脚底对齐场景底边。
     func relayout(width: CGFloat, scale: CGFloat = 1) {
         let w = width.rounded()
         guard abs(w - lastWidth) > 0.5 || abs(scale - lastScale) > 0.001 else { return }
@@ -30,15 +33,12 @@ final class GrassStripNode: SKNode {
         lastScale = scale
         removeAllChildren()
 
-        let smallTex = SpriteCatalog.ui("grass_small")
-        let largeTex = SpriteCatalog.ui("grass_large")
-        guard smallTex != nil || largeTex != nil else { return }
-
-        let imageWidth = max(1, Int(w))
-        let imageHeight = max(1, Int(ceil(max(Self.smallHeight, Self.largeHeight) * scale)))
+        let maxHeight = max(Self.smallHeight, Self.largeHeight) * scale
+        let bw = Int(max(w * Self.backingScale, 1))
+        let bh = Int(max(ceil(maxHeight * Self.backingScale), 1))
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil,
-                                         pixelsWide: imageWidth,
-                                         pixelsHigh: imageHeight,
+                                         pixelsWide: bw,
+                                         pixelsHigh: bh,
                                          bitsPerSample: 8,
                                          samplesPerPixel: 4,
                                          hasAlpha: true,
@@ -47,44 +47,97 @@ final class GrassStripNode: SKNode {
                                          bytesPerRow: 0,
                                          bitsPerPixel: 0),
               let context = NSGraphicsContext(bitmapImageRep: rep) else { return }
-        rep.size = NSSize(width: CGFloat(imageWidth), height: CGFloat(imageHeight))
+        rep.size = NSSize(width: bw, height: bh)
 
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
-        context.imageInterpolation = .none
+        context.shouldAntialias = true
+        context.imageInterpolation = .high
 
-        // 用宽度做种子，同宽重排结果稳定，避免每帧闪烁。
         var rng = SeededRNG(seed: UInt64(max(w, 1)))
-        var x: CGFloat = 2
-        while x < w - 2 {
+        var x: CGFloat = 1
+        while x < w - 1 {
             let useLarge = rng.nextUnit() < 0.42
-            guard let texture = useLarge ? (largeTex ?? smallTex) : (smallTex ?? largeTex) else { break }
-            let targetH = (useLarge ? Self.largeHeight : Self.smallHeight) * scale
-            let aspect = texture.size().width / max(texture.size().height, 1)
-            let targetW = max(targetH * aspect, 1)
+            let clumpHeight = (useLarge ? Self.largeHeight : Self.smallHeight) * scale
+            let bladeCount = rng.nextUnit() < 0.55 ? 2 : 3
+            let clumpWidth = drawClump(at: x,
+                                       height: clumpHeight,
+                                       bladeCount: bladeCount,
+                                       rng: &rng)
 
-            let blade = NSImage(cgImage: texture.cgImage(),
-                                size: NSSize(width: targetW, height: targetH))
-            let rect = NSRect(x: x.rounded(), y: 0, width: targetW.rounded(), height: targetH.rounded())
-            blade.draw(in: rect,
-                       from: NSRect(origin: .zero, size: blade.size),
-                       operation: .sourceOver,
-                       fraction: 1)
-
-            let gapFactor = 0.3 + rng.nextUnit() * 0.6 // 0.3...0.9
-            x += targetW + targetW * gapFactor
+            let gapFactor = Self.gapRange.lowerBound
+                + rng.nextUnit() * (Self.gapRange.upperBound - Self.gapRange.lowerBound)
+            x += clumpWidth + clumpWidth * gapFactor
         }
 
         NSGraphicsContext.restoreGraphicsState()
 
         guard let cgImage = rep.cgImage else { return }
-        let texture = PixelScale.nearest(SKTexture(cgImage: cgImage))
+        let texture = SKTexture(cgImage: cgImage)
+        texture.filteringMode = .linear
         let node = SKSpriteNode(texture: texture,
-                                size: CGSize(width: CGFloat(imageWidth), height: CGFloat(imageHeight)))
+                                size: CGSize(width: CGFloat(bw) / Self.backingScale,
+                                             height: CGFloat(bh) / Self.backingScale))
         node.anchorPoint = .zero
         node.position = .zero
         node.name = "grass"
         addChild(node)
+    }
+
+    /// 画一丛 2~3 片细长草叶，返回这一丛占用的宽度（点）
+    private func drawClump(at x: CGFloat, height: CGFloat, bladeCount: Int, rng: inout SeededRNG) -> CGFloat {
+        let b = Self.backingScale
+        var widest: CGFloat = 0
+
+        for index in 0..<bladeCount {
+            // 叶片在丛里错开一点，避免三片完全重叠
+            let baseX = x + CGFloat(index) * 1.1 + rng.nextUnit() * 0.8
+            let lean = (rng.nextUnit() - 0.5) * height * 0.9
+            let bladeHeight = height * (0.78 + rng.nextUnit() * 0.22)
+            let width = 0.9 + rng.nextUnit() * 0.7
+            // 越靠后的叶片越暗，做出层次
+            let t = rng.nextUnit() * 0.35 + CGFloat(index) * 0.12
+            let color = Self.bladeColor(shade: min(t, 1))
+
+            drawBlade(baseX: baseX * b,
+                      baseWidth: width * b,
+                      tipX: (baseX + lean) * b,
+                      tipHeight: bladeHeight * b,
+                      color: color)
+
+            widest = max(widest, abs(lean) + width + CGFloat(index) * 1.1)
+        }
+        return max(widest, 2)
+    }
+
+    private func drawBlade(baseX: CGFloat,
+                           baseWidth: CGFloat,
+                           tipX: CGFloat,
+                           tipHeight: CGFloat,
+                           color: NSColor) {
+        let half = baseWidth / 2
+        let lean = tipX - baseX
+        let path = NSBezierPath()
+        path.move(to: CGPoint(x: baseX - half, y: 0))
+        path.curve(to: CGPoint(x: tipX, y: tipHeight),
+                   controlPoint1: CGPoint(x: baseX - half + lean * 0.25, y: tipHeight * 0.42),
+                   controlPoint2: CGPoint(x: tipX - lean * 0.18, y: tipHeight * 0.82))
+        path.curve(to: CGPoint(x: baseX + half, y: 0),
+                   controlPoint1: CGPoint(x: tipX + lean * 0.18, y: tipHeight * 0.82),
+                   controlPoint2: CGPoint(x: baseX + half + lean * 0.25, y: tipHeight * 0.42))
+        path.close()
+        color.setFill()
+        path.fill()
+    }
+
+    /// 深绿到黄绿的写实色带，shade 越大越亮
+    private static func bladeColor(shade: CGFloat) -> NSColor {
+        let dark = (r: CGFloat(0.20), g: CGFloat(0.36), b: CGFloat(0.15))
+        let light = (r: CGFloat(0.45), g: CGFloat(0.64), b: CGFloat(0.26))
+        return NSColor(srgbRed: dark.r + (light.r - dark.r) * shade,
+                       green: dark.g + (light.g - dark.g) * shade,
+                       blue: dark.b + (light.b - dark.b) * shade,
+                       alpha: 1)
     }
 }
 

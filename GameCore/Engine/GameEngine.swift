@@ -45,6 +45,8 @@ public final class GameEngine {
             return buyDecoration(itemID: itemID, xPercent: xPercent)
         case let .removeDecoration(itemID):
             return removeDecoration(itemID: itemID)
+        case let .moveDecoration(id, xPercent):
+            return moveDecoration(id: id, xPercent: xPercent)
         }
     }
 
@@ -254,6 +256,14 @@ public final class GameEngine {
         let refund = Int((Double(decoration.price) * config.decorations.refundPercent / 100).rounded())
         state.wallet += refund
         return .success([.walletChanged, .decorationRemoved(removed.id)])
+    }
+
+    private func moveDecoration(id: DecorationID, xPercent: Double) -> Result<[GameEvent], GameError> {
+        guard let index = state.decorations.firstIndex(where: { $0.id == id }) else {
+            return .failure(.decorationNotFound(id))
+        }
+        state.decorations[index].xPercent = min(max(xPercent, 0), 1)
+        return .success([])
     }
 
     private func setQuickFood(itemID: String) -> Result<[GameEvent], GameError> {

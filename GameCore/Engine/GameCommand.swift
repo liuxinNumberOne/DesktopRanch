@@ -22,6 +22,7 @@ public enum GameCommand: Equatable {
     // 装饰（M3）：购买并在牧场摆放，位置为活动区宽度百分比 0...1
     case buyDecoration(itemID: String, xPercent: Double)
     case removeDecoration(itemID: String)
+    case moveDecoration(id: DecorationID, xPercent: Double)
 }
 
 public enum GameEvent: Equatable {
@@ -60,6 +61,7 @@ public enum GameError: Error, Equatable, CustomStringConvertible {
     case facilityMaxLevel(String)
     case unknownDecoration(String)
     case decorationNotOwned(String)
+    case decorationNotFound(DecorationID)
     case groundItemNotFound(GroundItemID)
     case groundItemNotCollectable(GroundItemID)
     case foodGroundFull
@@ -100,6 +102,8 @@ public enum GameError: Error, Equatable, CustomStringConvertible {
             return "未知装饰 \(id)"
         case let .decorationNotOwned(id):
             return "还没有摆放该装饰 \(id)"
+        case let .decorationNotFound(id):
+            return "找不到装饰 \(id)"
         case let .groundItemNotFound(id):
             return "找不到地面物品 \(id)"
         case let .groundItemNotCollectable(id):

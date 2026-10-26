@@ -32,4 +32,12 @@ final class DecorationNode: SKSpriteNode {
     func place(groundY: CGFloat, x: CGFloat) {
         position = CGPoint(x: x.rounded(), y: groundY.rounded())
     }
+
+    /// 拖动时按节点宽度夹在活动区内，避免一半身子被小屋/路灯挡住
+    func drag(toX x: CGFloat, groundY: CGFloat, bounds: CGRect) {
+        let half = size.width / 2
+        let lower = bounds.minX + half
+        let upper = max(bounds.maxX - half, lower)
+        position = CGPoint(x: min(max(x, lower), upper).rounded(), y: groundY.rounded())
+    }
 }

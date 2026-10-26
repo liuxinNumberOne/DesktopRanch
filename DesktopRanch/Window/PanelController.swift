@@ -431,6 +431,12 @@ extension PanelController: RanchSceneDelegate {
         resetItemModeTimer()
     }
 
+    func ranchScene(_ scene: RanchScene, didMoveDecoration id: DecorationID, xPercent: Double) {
+        if case let .failure(error) = session.send(.moveDecoration(id: id, xPercent: xPercent)) {
+            scene.showToast(error.description)
+        }
+    }
+
     func ranchScene(_ scene: RanchScene, didDropFood itemID: String, at point: CGPoint) {
         switch session.send(.dropFood(itemID: itemID)) {
         case .success:

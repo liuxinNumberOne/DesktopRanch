@@ -16,20 +16,21 @@
 | `Assets.xcassets/ui.spriteatlas/icon_settings` | Kenney Tiny Town tile_0105 | Kenney | CC0 | ✅ | 锤子，设置菜单图标 |
 | `Assets.xcassets/ui.spriteatlas/house` | Kenney Tiny Town tile_0072 / 0074 / 0092 合成 | Kenney | CC0 | ✅ | 小屋 HUD 背景；已裁掉透明留白并按宽度等比贴底 |
 | `Assets.xcassets/ui.spriteatlas/lamp` | 自绘像素路灯（对齐 Tiny 描边风格） | DesktopRanch | 自有 | ✅ | Tiny 系列无现成路灯 |
+| 草地（不占素材文件） | 运行时用 NSBezierPath 程序化绘制写实细长草叶，每丛 2~3 片 | DesktopRanch | 自有 | ✅ | 无位图素材，随窗口宽度/高度重绘 |
+| `Assets.xcassets/ui.spriteatlas/bee_fly_0..1` | 自绘像素小蜜蜂飞行 2 帧（9×7，扇翅） | DesktopRanch | 自有 | ✅ | M3 蜂巢放蜂 |
+| `Assets.xcassets/ui.spriteatlas/broom_walk_0..3` | 自绘像素立式扫帚走动/打扫 4 帧（14×26） | DesktopRanch | 自有 | ✅ | M3 魔法扫帚动画（含扬尘） |
 | `Assets.xcassets/ui.spriteatlas/facility_beehive` | 自绘像素蜂巢（16×16） | DesktopRanch | 自有 | ✅ | M3 金钱蜂巢图标 |
 | `Assets.xcassets/ui.spriteatlas/facility_broom` | 自绘像素扫帚（16×16） | DesktopRanch | 自有 | ✅ | M3 魔法扫帚图标 |
 | `Assets.xcassets/ui.spriteatlas/facility_cuckoo` | 自绘像素布谷屋（16×16） | DesktopRanch | 自有 | ✅ | M3 布谷屋图标 |
 | `Assets.xcassets/ui.spriteatlas/decor_flower` | Kenney Tiny Farm tile_0083 | Kenney | CC0 | ✅ | M3 装饰：小花 |
 | `Assets.xcassets/ui.spriteatlas/decor_fence` | Kenney Tiny Town tile_0044 | Kenney | CC0 | ✅ | M3 装饰：木栅栏 |
 | `Assets.xcassets/ui.spriteatlas/decor_sign` | Kenney Tiny Town tile_0104 | Kenney | CC0 | ✅ | M3 装饰：路牌 |
-| `Assets.xcassets/ui.spriteatlas/grass_small` | 自绘两叶小草（5×6px） | DesktopRanch | 自有 | ✅ | 高度≈成年兔 10% |
-| `Assets.xcassets/ui.spriteatlas/grass_large` | 自绘三叶大草（7×9px） | DesktopRanch | 自有 | ✅ | 高度≈成年兔 18% |
 | `Assets.xcassets/rabbit.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 兔子，14×14 / 10×10，6 色；源图 `rabbit_round_idle_506.png` |
 | `Assets.xcassets/cat.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 蓝灰猫，14×14 / 10×10，8 色；源图 `cat_blue_idle_507.png` |
 | `Assets.xcassets/fox.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 狐狸，16×16 / 11×11，6 色；源图 `fox_idle_503.png` |
-| `Assets.xcassets/parrot.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 鹦鹉，12×12 / 9×9，8 色；源图 `parrot_idle_504.png` |
+| `Assets.xcassets/parrot.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧；飞行帧为自绘像素 | DesktopRanch | 自有（AI 生成 + 自绘） | ✅ | 鹦鹉，12×12 / 9×9，8 色；源图 `parrot_idle_504.png`；`fly_0..3` 为自绘 4 帧扇翅（翅膀上/平/下/平） |
 | `Assets.xcassets/alpaca.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 白色羊驼，20×20 / 14×14，6 色；源图 `alpaca_idle_505.png` |
-| `Assets.xcassets/panda.spriteatlas/*` | AI 生成设计稿（硅基流动 `Qwen/Qwen-Image`）+ 手工量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 大熊猫，24×24 / 16×16，6 色；源图 `panda_301.png`（坐姿）与 `panda_walk_302.png`（行走） |
+| `Assets.xcassets/panda.spriteatlas/*` | 用户提供的扁平卡通大熊猫动作图集（8 列 × 7 行）+ `Tools/build_panda_frames.py` 去白边/切帧/统一缩放 | DesktopRanch | 自有（AI 生成） | ✅ | 大熊猫，96px / 64px，线性过滤；idle / walk / crawl / roll / play / play2 / eat 各 8 帧（无睡姿） |
 | `Assets.xcassets/slime.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 史莱姆，12×12 / 9×9，6 色；源图 `slime_401.png` |
 | `Assets.xcassets/zombie.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 僵尸，18×18 / 13×13，8 色；源图 `zombie_402.png` |
 | `Assets.xcassets/turtle.spriteatlas/*` | AI 生成设计稿（`Qwen/Qwen-Image`）+ 量化/修帧 | DesktopRanch | 自有（AI 生成） | ✅ | 乌龟，16×16 / 11×11，8 色；源图 `turtle_403.png` |
@@ -44,10 +45,15 @@
 
 ## AI 生成记录
 
-- 2026-10-23，硅基流动 `Qwen/Qwen-Image`，大熊猫：
-  - 坐姿源图 `panda_301.png`（seed 301）："像素风游戏精灵，侧面视角，圆滚滚的大熊猫，憨态可掬，四足站立，朝右，全身，黑白配色，黑色眼圈和耳朵，黑色部分用深灰表现体积，外轮廓用更深的棕黑色，纯白背景，1像素深色描边，有限色板（8-12色），平涂，无抗锯齿，无地面阴影，居中，16位像素游戏素材"
-  - 行走源图 `panda_walk_302.png`（seed 302）：同上，提示词改为"正在行走"
-  - 负向提示词：脚本默认（模糊、抗锯齿、渐变、写实、3D、文字、水印、背景、多个角色、裁切、多余肢体、地面阴影等）
+- 2026-10-26，用户提供的扁平卡通大熊猫动作图集（2048×1792，8 列 × 7 行，每格 256×256，透明底）：
+  - 行顺序 idle / walk / crawl / roll / play / play2（抱竹笋）/ 与翻滚行重复的第 7 行；play2 与 eat 共用抱竹笋行；第 7 行没有可用睡姿，因此大熊猫暂不实现睡觉行为。roll 行取抱团帧，完整 360° 由 `AnimalNode` 自转补足。
+  - 用 `Tools/build_panda_frames.py` 去白色虚线描边、按全局统一比例缩放（成年 96px、幼崽 64px）、脚底对齐后写入 spriteatlas，替代原先"7 张单姿态设计稿 + 派生帧"。
+  - 旧版单姿态设计稿（`Tools/generate_panda_poses.py` 内的提示词）仅作历史参考，不再参与出图。
+- 2026-10-26，硅基流动 `Qwen/Qwen-Image`，扁平卡通大熊猫（7 个姿态，各 1 张设计稿）：
+  - 通用负向提示词："水印，文字，英文字母，签名，logo，阴影，地面阴影，背景，多个角色，裁切，多余肢体，模糊，写实，3D"
+  - idle / play / eat / walk / crawl / roll / sleep 各自提示词见 `Tools/generate_panda_poses.py`（脚本内 `PROMPTS`），
+    生成后用 `Tools/build_panda_frames.py` 去白底、去右下角平台水印、切帧、缩放并写入 spriteatlas。
+  - 说明：多帧动画由单张设计稿派生（浮动/倾斜/旋转），如需逐帧精修可在该脚本里替换。
 - 2026-10-23，硅基流动 `Qwen/Qwen-Image`，史莱姆/僵尸/乌龟（各 seed 401/402/403）：
   - 史莱姆 `slime_401.png`："像素风游戏精灵，侧面视角，圆滚滚的绿色史莱姆，果冻状身体，大眼睛，微笑，没有四肢，朝右，全身，纯白背景，1像素深色描边，有限色板（8-12色），平涂，无抗锯齿，无地面阴影，居中，16位像素游戏素材"
   - 僵尸 `zombie_402.png`："像素风游戏精灵，侧面视角，可爱的小僵尸宠物，灰绿色皮肤，黑色眼圈，破烂衣服，短手短脚，站立，朝右，全身，纯白背景，1像素深色描边，有限色板（8-12色），平涂，无抗锯齿，无地面阴影，居中，16位像素游戏素材"

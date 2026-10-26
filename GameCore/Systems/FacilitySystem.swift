@@ -110,7 +110,13 @@ public enum FacilitySystem {
                                 now: Date,
                                 random: RandomSource) -> [GameEvent] {
         switch spec.id {
-        case "beehive": return collectFullBags(config: config, state: &state)
+        case "beehive":
+            var collected = collectFullBags(config: config, state: &state)
+            collected += collectGroundCoins(config: config,
+                                            state: &state,
+                                            limit: spec.beeCount(level: level),
+                                            now: now)
+            return collected
         case "broom": return sweepOnePoop(config: config, state: &state)
         case "cuckoo": return feedHungry(config: config, state: &state, spec: spec, level: level, now: now)
         default: return []
@@ -129,6 +135,35 @@ public enum FacilitySystem {
             state.lifetimeEarned += amount
             events.append(.walletChanged)
             events.append(.animalStatusChanged(state.animals[index].id))
+        }
+        return events
+    }
+
+    /// 蜜蜂捡钱：每次最多捡起 `limit` 枚地面金币（从最早的一枚开始），收益直接入账
+    static func collectGroundCoins(config: GameConfig,
+                                   state: inout GameState,
+                                   limit: Int,
+                                   now: Date) -> [GameEvent] {
+        guard limit > 0 else { return [] }
+        var events: [GameEvent] = []
+        var collected = 0
+
+        while collected < limit,
+              let index = state.groundItems.firstIndex(where: { item in
+                  if case .coin = item.kind { return true }
+                  return false
+              }),
+              case let .coin(value) = state.groundItems[index].kind {
+            let id = state.groundItems[index].id
+            state.groundItems.remove(at: index)
+            state.wallet += value
+            state.lifetimeEarned += value
+            events.append(.groundItemRemoved(id))
+            collected += 1
+        }
+
+        if collected > 0 {
+            events.insert(.walletChanged, at: 0)
         }
         return events
     }
