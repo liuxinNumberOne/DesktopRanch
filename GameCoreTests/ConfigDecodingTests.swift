@@ -10,7 +10,7 @@ final class ConfigDecodingTests: XCTestCase {
         XCTAssertEqual(config.start.giftAnimalID, "rabbit")
         XCTAssertEqual(config.start.quickFoodID, "carrot")
         XCTAssertEqual(config.slots.initial, 4)
-        XCTAssertEqual(config.maxSlots, 30)
+        XCTAssertEqual(config.maxSlots, 20)
         XCTAssertEqual(config.animals.count, 9)
         XCTAssertEqual(config.enabledAnimals.map(\.id), ["rabbit", "cat", "fox", "parrot", "alpaca", "panda", "slime", "zombie", "turtle"])
 

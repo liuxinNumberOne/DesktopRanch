@@ -225,11 +225,11 @@ final class PanelController {
 
         let mouse = NSEvent.mouseLocation
         let inside = panel.frame.contains(mouse)
-        if let lastMouseLocation,
+        if inside, let lastMouseLocation,
            abs(mouse.x - lastMouseLocation.x) > 1 || abs(mouse.y - lastMouseLocation.y) > 1 {
+            // 只有光标在牧场条内移动才算一次操作，条外晃动不续命，空闲才能降到 5fps
             markInteraction()
-            // 只有光标在牧场条内移动才算一次操作，避免在条外晃动无限续命。
-            if scene.wantsFullMouseCapture && inside {
+            if scene.wantsFullMouseCapture {
                 resetItemModeTimer()
             }
         }
@@ -273,9 +273,14 @@ final class PanelController {
         lastInteractionAt = Date()
     }
 
-    /// 空闲超过 10s 降到 15fps；投喂模式保持 30fps，避免光标/撒食反馈发滞。
+    /// 光标不在牧场条内且超过 10s 无交互才降到 5fps；光标在牧场内、投喂/用药模式或跟随时保持 30fps
     private func updateFrameRate() {
-        let target = scene.wantsFullMouseCapture || Date().timeIntervalSince(lastInteractionAt) <= 10 ? 30 : 15
+        let mouseInside = panel.frame.contains(NSEvent.mouseLocation)
+        let active = scene.wantsFullMouseCapture
+            || scene.isFollowing
+            || mouseInside
+            || Date().timeIntervalSince(lastInteractionAt) <= 10
+        let target = active ? 30 : 5
         guard currentFrameRate != target else { return }
         currentFrameRate = target
         skView.preferredFramesPerSecond = target

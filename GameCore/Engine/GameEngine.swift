@@ -3,14 +3,48 @@ import Foundation
 /// 游戏规则的唯一入口：状态只能经由 `apply` / `tick` 修改。
 /// GameCore 不自己取时间与随机数，两者都由调用方注入；具体规则按系统分在 `Systems/`。
 public final class GameEngine {
+    /// 旧存档栏位上限高于当前配置时，自动放归超出的动物并记录，供 App 层提示
+    public struct SlotLimitAdjustment: Equatable {
+        public let releasedAnimalIDs: [AnimalID]
+        public let refundedCoins: Int
+    }
+
     public private(set) var config: GameConfig
     public private(set) var state: GameState
+    /// 载入时因栏位上限下调而自动放归的记录；无调整时为 nil
+    public private(set) var slotLimitAdjustment: SlotLimitAdjustment?
     private let random: RandomSource
 
     public init(config: GameConfig, state: GameState, random: RandomSource) {
         self.config = config
         self.state = state
         self.random = random
+        normalizeSlotLimit()
+    }
+
+    /// 存档可能来自栏位上限更高的版本：夹到当前上限，多出的动物从尾部自动放归（保留最早获得的 N 只），
+    /// 返还 50% 计价 + 动物钱袋，并解除食物分配，避免存档里出现"超编"状态。
+    private func normalizeSlotLimit() {
+        let limit = config.maxSlots
+        guard state.unlockedSlots > limit || state.animals.count > limit else { return }
+        state.unlockedSlots = min(state.unlockedSlots, limit)
+        guard state.animals.count > limit else { return }
+
+        var released: [AnimalID] = []
+        var refunded = 0
+        while state.animals.count > limit, let animal = state.animals.popLast() {
+            released.append(animal.id)
+            refunded += releaseRefund(for: animal) + animal.storedCoins
+            for itemIndex in state.groundItems.indices {
+                if case let .food(itemID, assignedTo, _) = state.groundItems[itemIndex].kind,
+                   assignedTo == animal.id {
+                    state.groundItems[itemIndex].kind = .food(itemID: itemID, assignedTo: nil, eatAt: nil)
+                }
+            }
+        }
+        state.wallet += refunded
+        slotLimitAdjustment = SlotLimitAdjustment(releasedAnimalIDs: Array(released.reversed()),
+                                                  refundedCoins: refunded)
     }
 
     // MARK: - 命令

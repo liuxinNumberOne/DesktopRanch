@@ -52,6 +52,11 @@ final class RanchScene: SKScene {
         return true
     }
 
+    /// 中键跟随期间保持高帧率，跟手才不卡
+    var isFollowing: Bool {
+        followController.followedAnimalID != nil
+    }
+
     var activeItemID: String? {
         switch inputMode {
         case .normal: return nil

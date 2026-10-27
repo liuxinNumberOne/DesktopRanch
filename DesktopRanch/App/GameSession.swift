@@ -96,6 +96,11 @@ final class GameSession {
             isDirty = true
         }
 
+        if let adjustment = engine.slotLimitAdjustment {
+            isDirty = true
+            Self.logger.notice("栏位上限下调：自动放归 \(adjustment.releasedAnimalIDs.count, privacy: .public) 只，返还 \(adjustment.refundedCoins, privacy: .public) 金币")
+        }
+
         let events = engine.settleOffline(now: now)
         for event in events {
             if case let .offlineSettled(summary) = event {
