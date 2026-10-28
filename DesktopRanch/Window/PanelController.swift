@@ -273,14 +273,14 @@ final class PanelController {
         lastInteractionAt = Date()
     }
 
-    /// 光标不在牧场条内且超过 10s 无交互才降到 5fps；光标在牧场内、投喂/用药模式或跟随时保持 30fps
+    /// 光标不在牧场条内且超过 10s 无交互才降到 10fps；光标在牧场内、投喂/用药模式或跟随时保持 30fps
     private func updateFrameRate() {
         let mouseInside = panel.frame.contains(NSEvent.mouseLocation)
         let active = scene.wantsFullMouseCapture
             || scene.isFollowing
             || mouseInside
             || Date().timeIntervalSince(lastInteractionAt) <= 10
-        let target = active ? 30 : 5
+        let target = active ? 30 : 10
         guard currentFrameRate != target else { return }
         currentFrameRate = target
         skView.preferredFramesPerSecond = target
