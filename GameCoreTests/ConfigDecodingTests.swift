@@ -10,9 +10,9 @@ final class ConfigDecodingTests: XCTestCase {
         XCTAssertEqual(config.start.giftAnimalID, "rabbit")
         XCTAssertEqual(config.start.quickFoodID, "carrot")
         XCTAssertEqual(config.slots.initial, 4)
-        XCTAssertEqual(config.maxSlots, 20)
+        XCTAssertEqual(config.maxSlots, 30)
         XCTAssertEqual(config.animals.count, 9)
-        XCTAssertEqual(config.enabledAnimals.map(\.id), ["rabbit", "cat", "fox", "parrot", "alpaca", "panda", "slime", "zombie", "turtle"])
+        XCTAssertEqual(config.enabledAnimals.map(\.id), ["rabbit", "cat", "fox", "parrot", "alpaca", "panda", "slime", "whale", "turtle"])
 
         let rabbit = try XCTUnwrap(config.animal(id: "rabbit"))
         XCTAssertEqual(rabbit.growthSeconds, 600, accuracy: 0.0001)

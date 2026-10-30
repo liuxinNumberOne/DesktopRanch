@@ -20,12 +20,13 @@
   // ======================== 栏位 ========================
   slots: {
     initial: 4,                // 免费栏位数（赠送的兔子占 1 个）
-    // 依次扩建第 5、6、7…个栏位的价格；栏位上限 = initial + 价格个数（当前 4+16=20）
+    // 依次扩建第 5、6、7…个栏位的价格；栏位上限 = initial + 价格个数（当前 4+26=30）
     // 第 13 位起按约 1.6 倍放缓，避免后期栏位贵到买不起
     prices: [
       100, 300, 800, 2000, 5000, 12000, 30000, 75000,
       120000, 190000, 300000, 480000, 770000, 1200000,
-      1900000, 3100000,
+      1900000, 3100000, 5000000, 8000000, 13000000, 21000000,
+      33000000, 53000000, 85000000, 140000000, 220000000, 350000000,
     ],
   },
 
@@ -55,11 +56,11 @@
     { id: "rabbit", name: "兔子",   enabled: true,  price: 50,    growthMinutes: 10,  coinAmount: 5,    coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "hop",    pixels: { adult: 14, baby: 10 } },
     { id: "cat",    name: "小猫",   enabled: true,  price: 150,   growthMinutes: 20,  coinAmount: 11,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "walk",   pixels: { adult: 14, baby: 10 } },
     { id: "fox",    name: "狐狸",   enabled: true,  price: 400,   growthMinutes: 40,  coinAmount: 24,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "walk",   pixels: { adult: 16, baby: 11 } },
-    { id: "parrot", name: "鹦鹉",   enabled: true,  price: 1000,  growthMinutes: 90,  coinAmount: 50,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "fly",    pixels: { adult: 12, baby: 9 } },
+    { id: "parrot", name: "鹦鹉",   enabled: true,  price: 1000,  growthMinutes: 90,  coinAmount: 50,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "fly",    pixels: { adult: 13, baby: 10 }, art: "smooth" },
     { id: "alpaca", name: "羊驼",   enabled: true,  price: 2600,  growthMinutes: 180, coinAmount: 110,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "slow",   pixels: { adult: 20, baby: 14 } },
     { id: "panda",  name: "大熊猫", enabled: true,  price: 40000, growthMinutes: 720, coinAmount: 1150, coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "slow",   pixels: { adult: 24, baby: 16 }, art: "smooth" },
-    { id: "slime",  name: "史莱姆", enabled: true,  price: 6500,  growthMinutes: 300, coinAmount: 240,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "bounce", pixels: { adult: 12, baby: 9 } },
-    { id: "zombie", name: "僵尸",   enabled: true,  price: 16000, growthMinutes: 480, coinAmount: 520,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "slow",   pixels: { adult: 18, baby: 13 } },
+    { id: "slime",  name: "史莱姆", enabled: true,  price: 6500,  growthMinutes: 300, coinAmount: 240,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "bounce", pixels: { adult: 15, baby: 11 }, art: "smooth" },
+    { id: "whale",  name: "鲸鱼",   enabled: true,  price: 16000, growthMinutes: 480, coinAmount: 520,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "fly",    pixels: { adult: 18, baby: 13 }, art: "smooth" },
     { id: "turtle", name: "乌龟",   enabled: true,  price: 888,   growthMinutes: 120, coinAmount: 60,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "crawl",  pixels: { adult: 16, baby: 11 } },
   ],
 

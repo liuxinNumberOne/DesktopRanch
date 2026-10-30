@@ -94,4 +94,29 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertTrue(file.state.decorations.isEmpty)
         XCTAssertEqual(file.state, state)
     }
+
+    /// v3 存档里的僵尸在迁移到 v4 后应改名为鲸鱼，其余物种 id 不动
+    func testMigratesV3SaveAndRenamesZombieToWhale() throws {
+        let state = try EngineTestSupport.makeState()
+        let data = try SaveCodec.encode(state, savedAt: EngineTestSupport.now)
+        var object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["schemaVersion"] = 3
+
+        var legacyState = try XCTUnwrap(object["state"] as? [String: Any])
+        var animals = try XCTUnwrap(legacyState["animals"] as? [[String: Any]])
+        var zombie = animals[0]
+        zombie["speciesID"] = "zombie"
+        var rabbit = animals[0]
+        rabbit["speciesID"] = "rabbit"
+        animals = [zombie, rabbit]
+        legacyState["animals"] = animals
+        object["state"] = legacyState
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+
+        let file = try SaveCodec.decode(legacyData)
+
+        XCTAssertEqual(file.schemaVersion, SaveCodec.currentSchemaVersion)
+        XCTAssertEqual(file.state.animals[0].speciesID, "whale")
+        XCTAssertEqual(file.state.animals[1].speciesID, "rabbit")
+    }
 }

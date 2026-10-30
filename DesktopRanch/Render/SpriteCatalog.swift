@@ -8,14 +8,20 @@ enum SpriteCatalog {
     private static let uiAtlas = SKTextureAtlas(named: "ui")
 
     /// 动物贴图：`<species>_<stage>_<action>_<frame>`，如 `rabbit_adult_walk_0`。
+    /// 彩色品质优先取 `_rainbow` 变体（`<base>_rainbow`），缺失时回退普通贴图。
     /// 每种动物一个同名 `.spriteatlas`。
     static func animal(species: String,
                        stage: String,
                        action: String,
                        frame: Int,
-                       smooth: Bool = false) -> SKTexture? {
-        let name = "\(species)_\(stage)_\(action)_\(frame)"
-        return texture(named: name, preferredAtlas: atlas(named: species), smooth: smooth)
+                       smooth: Bool = false,
+                       rainbow: Bool = false) -> SKTexture? {
+        let preferredAtlas = atlas(named: species)
+        let base = "\(species)_\(stage)_\(action)_\(frame)"
+        if rainbow, let texture = texture(named: base + "_rainbow", preferredAtlas: preferredAtlas, smooth: smooth) {
+            return texture
+        }
+        return texture(named: base, preferredAtlas: preferredAtlas, smooth: smooth)
     }
 
     /// 连续帧；缺帧即停。用于 `SKAction.animate`。
@@ -23,10 +29,12 @@ enum SpriteCatalog {
                              stage: String,
                              action: String,
                              maxFrames: Int = 8,
-                             smooth: Bool = false) -> [SKTexture] {
+                             smooth: Bool = false,
+                             rainbow: Bool = false) -> [SKTexture] {
         var frames: [SKTexture] = []
         for i in 0..<maxFrames {
-            guard let tex = animal(species: species, stage: stage, action: action, frame: i, smooth: smooth) else { break }
+            guard let tex = animal(species: species, stage: stage, action: action,
+                                   frame: i, smooth: smooth, rainbow: rainbow) else { break }
             frames.append(tex)
         }
         return frames

@@ -31,7 +31,8 @@ public enum SaveError: Error, Equatable, CustomStringConvertible {
 public enum SaveCodec {
     /// v2：移除繁育（GameState.breeding / AnimalState.breedFatigueUntil）
     /// v3：新增装饰（GameState.decorations）
-    public static let currentSchemaVersion = 3
+    /// v4：僵尸改名鲸鱼（AnimalState.speciesID "zombie" → "whale"）
+    public static let currentSchemaVersion = 4
 
     public static func encode(_ state: GameState, savedAt: Date) throws -> Data {
         let file = SaveFile(schemaVersion: currentSchemaVersion, savedAt: savedAt, state: state)
@@ -78,6 +79,7 @@ public enum SaveCodec {
     /// 逐级迁移：把旧版存档 JSON 升级到当前 schemaVersion。
     /// v1 → v2：删除已移除的繁育字段（JSONDecoder 本身会忽略未知键，这里显式清掉以保持存档干净）。
     /// v2 → v3：补空装饰数组。
+    /// v3 → v4：物种 id 改名，旧档动物跟着换皮。
     private static func migrate(_ data: Data, from version: Int) throws -> Data {
         guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw SaveError.malformed("存档不是 JSON 对象")
@@ -92,6 +94,9 @@ public enum SaveCodec {
             case 2:
                 addEmptyDecorations(to: &object)
                 current = 3
+            case 3:
+                renameSpecies(from: &object)
+                current = 4
             default:
                 throw SaveError.unsupportedSchemaVersion(current)
             }
@@ -99,6 +104,19 @@ public enum SaveCodec {
 
         object["schemaVersion"] = currentSchemaVersion
         return try JSONSerialization.data(withJSONObject: object)
+    }
+
+    /// "zombie" 已从配置移除，重命名为 "whale"；其余物种 id 不动。
+    private static func renameSpecies(from object: inout [String: Any]) {
+        guard var state = object["state"] as? [String: Any],
+              var animals = state["animals"] as? [[String: Any]] else { return }
+        for index in animals.indices {
+            if animals[index]["speciesID"] as? String == "zombie" {
+                animals[index]["speciesID"] = "whale"
+            }
+        }
+        state["animals"] = animals
+        object["state"] = state
     }
 
     private static func addEmptyDecorations(to object: inout [String: Any]) {

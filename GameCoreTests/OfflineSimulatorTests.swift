@@ -94,7 +94,7 @@ final class OfflineSimulatorTests: XCTestCase {
         let old = state.animals[0]
         state.wallet = 0
         state.animals[0] = AnimalState(id: old.id,
-                                       speciesID: "zombie",
+                                       speciesID: "whale",
                                        quality: .common,
                                        name: old.name,
                                        fullness: 50)
@@ -104,7 +104,7 @@ final class OfflineSimulatorTests: XCTestCase {
 
         XCTAssertTrue(engine.isAdult(engine.state.animals[0]))
         XCTAssertEqual(engine.state.adultsRaised, 1)
-        // 僵尸 520/30s：4h 幼崽（×0.5）+ 4h 成年，再乘离线效率 0.5
+        // 鲸鱼 520/30s：4h 幼崽（×0.5）+ 4h 成年，再乘离线效率 0.5
         XCTAssertEqual(engine.state.wallet, 187_200)
 
         guard case let .offlineSettled(summary) = try XCTUnwrap(events.first) else {

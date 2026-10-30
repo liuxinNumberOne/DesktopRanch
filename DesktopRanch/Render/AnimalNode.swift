@@ -15,6 +15,8 @@ final class AnimalNode: SKSpriteNode {
 
     let animalID: AnimalID
     private let species: GameConfig.Animal
+    /// 彩色（5 星）动物：贴图优先取 `<species>_..._<frame>_rainbow` 变体（ARCHITECTURE 7.x）
+    private let isRainbow: Bool
     private(set) var isAdult: Bool
     private var behavior: Behavior = .idle(2)
     private var facing: CGFloat = 1
@@ -66,6 +68,8 @@ final class AnimalNode: SKSpriteNode {
 
     /// 本次移动的固定飞行高度（脚底离地）；每次移动开始时重抽。
     private var movementAltitude: CGFloat?
+    /// 本次移动的速度系数：鲸鱼每次飞行在正常速度的 0.3～0.5 间随机，其余物种恒为 1。
+    private var speedFactor: CGFloat = 1
 
     /// 飞行高度上限：贴图顶部对齐牧场条顶部并留 6pt。bounds 尚未布局时用兜底值。
     private var maxFlightAltitude: CGFloat {
@@ -77,13 +81,36 @@ final class AnimalNode: SKSpriteNode {
         return max(0, bounds.maxY - Self.flyTopMargin - groundY - size.height)
     }
 
-    /// 每次移动开始时在牧场条上半区随机一个固定高度，整段移动都用它。
+    /// 每次移动开始时按物种高度范围随机一个固定巡航高度，整段移动都用它。
     private func pickMovementAltitude() -> CGFloat {
         let upper = maxFlightAltitude
         guard bounds.height > 0, upper > 1 else { return upper }
-        let lower = bounds.height / 2
-        guard upper > lower + 1 else { return upper }
-        return CGFloat.random(in: lower...upper)
+        let range = Self.flightAltitudeRange(for: species.id)
+        let lower = upper * range.lowerBound
+        let top = upper * range.upperBound
+        guard top > lower + 1 else { return upper }
+        return CGFloat.random(in: lower...top)
+    }
+
+    /// 飞行巡航高度范围（占可用高度 maxFlightAltitude 的比例）；纯表现参数，GameCore 不感知。
+    private static func flightAltitudeRange(for speciesID: String) -> ClosedRange<CGFloat> {
+        switch speciesID {
+        case "whale": return 0.5...1.0
+        default: return 0.3...0.7
+        }
+    }
+
+    /// 飞行速度系数（占正常速度的比例），每次移动开始时重抽；纯表现参数，GameCore 不感知。
+    private static func flightSpeedFactor(for speciesID: String) -> CGFloat {
+        switch speciesID {
+        case "whale": return CGFloat.random(in: 0.3...0.5)
+        default: return 1
+        }
+    }
+
+    /// 移动贴图的帧间隔：鲸鱼慢速游动时尾巴扇动频率减半（帧间隔 ×2）；纯表现参数。
+    private func movementTimePerFrame(_ base: TimeInterval) -> TimeInterval {
+        base * (species.id == "whale" ? 2 : 1)
     }
 
     private var hoverOffset: CGFloat {
@@ -110,10 +137,14 @@ final class AnimalNode: SKSpriteNode {
         self.species = species
         self.isAdult = isAdult
         self.displayScale = displayScale
+        self.isRainbow = animal.quality == .rainbow
 
         let pixelSize = isAdult ? species.adultPixels : species.babyPixels
         let side = CGFloat(pixelSize) * PixelScale.unit * displayScale
-        let texture = Self.resolveTexture(speciesID: species.id, isAdult: isAdult, pixelSize: pixelSize)
+        let texture = Self.resolveTexture(speciesID: species.id,
+                                          isAdult: isAdult,
+                                          pixelSize: pixelSize,
+                                          rainbow: animal.quality == .rainbow)
         super.init(texture: texture, color: .clear, size: CGSize(width: side, height: side))
         name = "animal"
         zPosition = 10 + CGFloat(animal.id.rawValue % 5) * 0.1
@@ -135,7 +166,7 @@ final class AnimalNode: SKSpriteNode {
         case "alpaca": return .systemPurple
         case "panda": return .systemGray
         case "slime": return .systemPink
-        case "zombie": return .systemGray
+        case "whale": return .systemBlue
         case "turtle": return .systemMint
         default: return .systemOrange
         }
@@ -248,9 +279,10 @@ final class AnimalNode: SKSpriteNode {
         // 每次从地面起飞时重抽固定高度；空中接着飞（光标微动）不换高度，避免忽高忽低。
         if isActuallyMoving, !wasMoving, position.y <= groundRestY + 1 {
             movementAltitude = pickMovementAltitude()
+            speedFactor = Self.flightSpeedFactor(for: species.id)
         }
         stopMotionExtras(animated: true)
-        playAnim(isActuallyMoving ? travelAnim : "idle", timePerFrame: isActuallyMoving ? 0.12 : 0.4)
+        playAnim(isActuallyMoving ? travelAnim : "idle", timePerFrame: isActuallyMoving ? movementTimePerFrame(0.12) : 0.4)
         guard isActuallyMoving else { return }
 
         let maxSpeed = movementSpeed() * 2.5
@@ -404,6 +436,7 @@ final class AnimalNode: SKSpriteNode {
                 walkAnim = "walk"
             }
         }
+        speedFactor = Self.flightSpeedFactor(for: species.id)
         let speed = movementSpeed() * (walkAnim == "crawl" ? 1.7 : 1)
         setBehavior(.wandering)
         let arrive = SKAction.run { [weak self] in
@@ -432,6 +465,7 @@ final class AnimalNode: SKSpriteNode {
         alpha = 1
         let targetX = foodPosition.x
         let distance = abs(targetX - position.x)
+        speedFactor = Self.flightSpeedFactor(for: species.id)
         let speed = movementSpeed() * 1.6
         facing = targetX >= position.x ? 1 : -1
         xScale = facing
@@ -442,7 +476,7 @@ final class AnimalNode: SKSpriteNode {
             run(.moveTo(x: targetX, duration: duration), withKey: "move")
             startMotionExtras()
         }
-        playAnim(travelAnim, timePerFrame: 0.12)
+        playAnim(travelAnim, timePerFrame: movementTimePerFrame(0.12))
     }
 
     /// 是否有某组动作帧（大熊猫有 roll / play / play2，其他动物没有）
@@ -452,7 +486,8 @@ final class AnimalNode: SKSpriteNode {
                                            stage: stage,
                                            action: action,
                                            maxFrames: 1,
-                                           smooth: species.artStyle == .smooth).isEmpty
+                                           smooth: species.artStyle == .smooth,
+                                           rainbow: isRainbow).isEmpty
     }
 
     private var hasPlayFrames: Bool { hasFrames("play") }
@@ -504,9 +539,9 @@ final class AnimalNode: SKSpriteNode {
             stopSleepBreath()
             let fps: TimeInterval
             switch walkAnim {
-            case "crawl": fps = 0.09
-            case "fly": fps = 0.12
-            default: fps = 0.14
+            case "crawl": fps = movementTimePerFrame(0.09)
+            case "fly": fps = movementTimePerFrame(0.12)
+            default: fps = movementTimePerFrame(0.14)
             }
             playAnim(walkAnim, timePerFrame: fps)
         case .eating:
@@ -562,7 +597,8 @@ final class AnimalNode: SKSpriteNode {
         let frames = SpriteCatalog.animalFrames(species: species.id,
                                                 stage: stage,
                                                 action: action,
-                                                smooth: species.artStyle == .smooth)
+                                                smooth: species.artStyle == .smooth,
+                                                rainbow: isRainbow)
         guard frames.count >= 2 else {
             if let first = frames.first {
                 texture = first
@@ -580,7 +616,8 @@ final class AnimalNode: SKSpriteNode {
                                               stage: stage,
                                               action: "roll",
                                               frame: 2,
-                                              smooth: species.artStyle == .smooth) else {
+                                              smooth: species.artStyle == .smooth,
+                                              rainbow: isRainbow) else {
             playAnim("roll", timePerFrame: 0.09)
             return
         }
@@ -615,7 +652,7 @@ final class AnimalNode: SKSpriteNode {
 
     /// 45° 起降的飞行路径：斜升 → 平飞 → 斜降，并正好落在 targetX。
     /// 起降段水平/垂直分量同速，所以整条路径速度 = 水平移动速度（45pt/s，生病 ×0.6）。
-    /// 巡航高度在每次移动开始时随机（牧场条上半区）并保持固定；距离不足时自动降低。
+    /// 巡航高度在每次移动开始时按物种范围随机并保持固定；距离不足时自动降低。
     /// 返回 nil 表示当前无法规划。
     private func flightAction(toX targetX: CGFloat, speed: CGFloat) -> SKAction? {
         let distance = abs(targetX - position.x)
@@ -738,7 +775,7 @@ final class AnimalNode: SKSpriteNode {
     }
 
     private func movementSpeed() -> CGFloat {
-        Self.speed(for: species.movement) * (isSick ? 0.6 : 1)
+        Self.speed(for: species.movement) * speedFactor * (isSick ? 0.6 : 1)
     }
 
     private func updateStageIfNeeded(_ adult: Bool) {
@@ -754,9 +791,9 @@ final class AnimalNode: SKSpriteNode {
         if let again {
             let fps: TimeInterval = {
                 switch again {
-                case "walk": return 0.12
-                case "fly": return 0.12
-                case "crawl": return 0.09
+                case "walk": return movementTimePerFrame(0.12)
+                case "fly": return movementTimePerFrame(0.12)
+                case "crawl": return movementTimePerFrame(0.09)
                 case "roll": return 0.09
                 case "play", "play2": return 0.22
                 default: return 0.4
@@ -768,12 +805,16 @@ final class AnimalNode: SKSpriteNode {
         }
     }
 
-    private static func resolveTexture(speciesID: String, isAdult: Bool, pixelSize: Int) -> SKTexture {
+    private static func resolveTexture(speciesID: String,
+                                       isAdult: Bool,
+                                       pixelSize: Int,
+                                       rainbow: Bool) -> SKTexture {
         let stage = isAdult ? "adult" : "baby"
         if let tex = SpriteCatalog.animal(species: speciesID,
                                           stage: stage,
                                           action: "idle",
-                                          frame: 0) {
+                                          frame: 0,
+                                          rainbow: rainbow) {
             return tex
         }
         return PixelScale.placeholderTexture(color: color(for: speciesID), pixelSize: pixelSize)
