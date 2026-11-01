@@ -45,6 +45,8 @@ struct BalanceDocument: Decodable {
         let movement: String
         let art: String?
         let pixels: Pixels
+        /// 习性描述文案（详情面板展示用）
+        let habits: String
     }
 
     struct Fullness: Decodable {
@@ -113,6 +115,7 @@ struct BalanceDocument: Decodable {
             let beeCounts: [Int]?
             let maxLevel: Int?
             let feedBelow: Double?
+            let feedPerFoodMax: [Int]?
             let rarePercentPerLevel: Double?
         }
 
@@ -137,6 +140,7 @@ struct BalanceDocument: Decodable {
         let buyFoxWithinMinutes: Double
         let alpacaWithinHours: Double
         let slotsAtLeastAfter72h: Int
+        let slotsFullWithinHours: Double
     }
 
     let version: Int

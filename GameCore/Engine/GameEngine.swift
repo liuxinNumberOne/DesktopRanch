@@ -59,10 +59,14 @@ public final class GameEngine {
             return buySlot()
         case let .setQuickFood(itemID):
             return setQuickFood(itemID: itemID)
+        case .clearQuickFood:
+            return clearQuickFood()
         case let .tapAnimal(animalID):
             return tapAnimal(animalID, now: now)
         case let .dropFood(itemID):
             return dropFood(itemID: itemID, now: now)
+        case let .dropMedicine(itemID):
+            return dropMedicine(itemID: itemID, now: now)
         case let .useMedicine(animalID, itemID):
             return CareSystem.useMedicine(config: config, state: &state, animalID: animalID, itemID: itemID)
         case let .treatAllSick(itemID):
@@ -96,11 +100,13 @@ public final class GameEngine {
 
         var events: [GameEvent] = []
         events += FeedingSystem.eatDueFood(config: config, state: &state, now: now)
+        events += CareSystem.takeDueMedicine(config: config, state: &state, now: now)
         events += GrowthSystem.tick(config: config, state: &state, dt: dt)
         events += CareSystem.tick(config: config, state: &state, dt: dt, now: now, random: random)
         events += ProductionSystem.tick(config: config, state: &state, dt: dt, now: now)
         events += FacilitySystem.tick(config: config, state: &state, now: now, random: random)
         events += FeedingSystem.assignUnassignedFood(config: config, state: &state, now: now)
+        events += CareSystem.assignUnassignedMedicine(config: config, state: &state, now: now)
         return events
     }
 
@@ -314,6 +320,11 @@ public final class GameEngine {
         return .success([])
     }
 
+    private func clearQuickFood() -> Result<[GameEvent], GameError> {
+        state.quickFoodID = ""
+        return .success([])
+    }
+
     // MARK: - 实现：投喂 / 拾取 / 抚摸
 
     private func tapAnimal(_ animalID: AnimalID, now: Date) -> Result<[GameEvent], GameError> {
@@ -364,6 +375,37 @@ public final class GameEngine {
         return .success(events)
     }
 
+    /// 商店"随机投放"：药品落到地面（位置由表现层随机，存档不记位置），
+    /// 生病动物自动认领并在到点时吃掉恢复健康；无人生病则留在地面等下轮。
+    private func dropMedicine(itemID: String, now: Date) -> Result<[GameEvent], GameError> {
+        guard let item = config.item(id: itemID) else {
+            return .failure(.unknownItem(itemID))
+        }
+        guard item.kind == .medicine else {
+            return .failure(.itemNotMedicine(itemID))
+        }
+        guard item.enabled, isItemUnlocked(item) else {
+            return .failure(.itemNotUnlocked(itemID))
+        }
+        guard state.wallet >= item.price else {
+            return .failure(.notEnoughCoins(required: item.price, current: state.wallet))
+        }
+        guard FeedingSystem.foodCount(in: state) < config.food.groundMax else {
+            return .failure(.foodGroundFull)
+        }
+
+        state.wallet -= item.price
+        let id = GroundItemID(state.nextEntityID)
+        state.nextEntityID += 1
+        state.groundItems.append(GroundItem(id: id,
+                                            kind: .medicine(itemID: itemID, assignedTo: nil, takeAt: nil),
+                                            spawnedAt: now))
+
+        var events: [GameEvent] = [.walletChanged, .groundItemSpawned(id)]
+        events += CareSystem.assignUnassignedMedicine(config: config, state: &state, now: now)
+        return .success(events)
+    }
+
     private func pickUp(itemID: GroundItemID) -> Result<[GameEvent], GameError> {
         guard let index = state.groundItems.firstIndex(where: { $0.id == itemID }) else {
             return .failure(.groundItemNotFound(itemID))
@@ -379,7 +421,7 @@ public final class GameEngine {
         case .poop:
             return CareSystem.cleanPoop(config: config, state: &state, itemID: itemID)
 
-        case .food:
+        case .food, .medicine:
             return .failure(.groundItemNotCollectable(itemID))
         }
     }

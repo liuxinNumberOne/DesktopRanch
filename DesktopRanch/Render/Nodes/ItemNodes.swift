@@ -46,9 +46,11 @@ final class PoopNode: SKSpriteNode, GroundItemNode {
 final class FoodNode: SKSpriteNode {
     let itemID: GroundItemID
 
-    init(itemID: GroundItemID, foodItemID: String, fallbackColor: NSColor, size: CGFloat = 5 * PixelScale.unit) {
+    /// iconName：物品不在 ui 食物命名规则内时的兜底（地面药瓶用 "medicine"）。
+    init(itemID: GroundItemID, foodItemID: String, fallbackColor: NSColor, size: CGFloat = 5 * PixelScale.unit, iconName: String? = nil) {
         self.itemID = itemID
-        let texture = SpriteCatalog.food(itemID: foodItemID)
+        let texture = iconName.flatMap { SpriteCatalog.ui($0) }
+            ?? SpriteCatalog.food(itemID: foodItemID)
             ?? PixelScale.placeholderTexture(color: fallbackColor, pixelSize: Int(size / PixelScale.unit))
         super.init(texture: texture, color: .clear, size: CGSize(width: size, height: size))
         name = "food"

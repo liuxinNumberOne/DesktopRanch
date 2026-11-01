@@ -128,6 +128,9 @@ enum ConfigValidator {
             if animal.pixels.adult <= 0 || animal.pixels.baby <= 0 {
                 throw ConfigError.invalid(path: "\(path).pixels", reason: "像素尺寸必须 > 0")
             }
+            if animal.habits.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                throw ConfigError.invalid(path: "\(path).habits", reason: "习性文案不能为空")
+            }
         }
         if enabledCount == 0 {
             throw ConfigError.invalid(path: "animals", reason: "至少需要一种 enabled 动物")
@@ -297,6 +300,14 @@ enum ConfigValidator {
             if let feedBelow = facility.feedBelow, !(0...100).contains(feedBelow) {
                 throw ConfigError.invalid(path: "\(path).feedBelow", reason: "必须在 0~100 之间")
             }
+            if let feedPerFoodMax = facility.feedPerFoodMax {
+                guard !feedPerFoodMax.isEmpty else {
+                    throw ConfigError.invalid(path: "\(path).feedPerFoodMax", reason: "数组不能为空")
+                }
+                guard feedPerFoodMax.allSatisfy({ (1...10).contains($0) }) else {
+                    throw ConfigError.invalid(path: "\(path).feedPerFoodMax", reason: "每个等级的上限必须在 1~10 之间")
+                }
+            }
             if let rare = facility.rarePercentPerLevel, rare < 0 {
                 throw ConfigError.invalid(path: "\(path).rarePercentPerLevel", reason: "必须 >= 0")
             }
@@ -349,6 +360,9 @@ enum ConfigValidator {
         }
         if targets.slotsAtLeastAfter72h <= 0 {
             throw ConfigError.invalid(path: "targets.slotsAtLeastAfter72h", reason: "必须 > 0")
+        }
+        if targets.slotsFullWithinHours <= 0 {
+            throw ConfigError.invalid(path: "targets.slotsFullWithinHours", reason: "必须 > 0")
         }
     }
 }

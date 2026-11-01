@@ -14,7 +14,7 @@ public enum GameConfigDecoder {
             throw ConfigError.malformed("配置解析失败：\(describe(error))")
         }
 
-        guard document.version == 4 else {
+        guard document.version == 6 else {
             throw ConfigError.unsupportedVersion(document.version)
         }
 

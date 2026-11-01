@@ -64,7 +64,24 @@ final class CareSystemTests: XCTestCase {
 
     // MARK: - 健康
 
-    func testHealthDropsWithThreePoops() throws {
+    func testHealthDropsWithFourPoops() throws {
+        let engine = try makeEngine { state in
+            state.animals[0].poopCountdown = 10_000
+            state.groundItems = (0..<4).map { index in
+                GroundItem(id: GroundItemID(UInt64(index)),
+                           kind: .poop(owner: state.animals[0].id),
+                           spawnedAt: EngineTestSupport.now)
+            }
+        }
+
+        _ = engine.tick(now: start.addingTimeInterval(60))
+
+        // 达标后净扣 poopPenaltyPerMinute(2) - recover(1) = 1/分钟
+        XCTAssertEqual(engine.state.animals[0].health, 99, accuracy: 1e-9)
+    }
+
+    // 3 坨未达 poopPenaltyAtLeast(4) 门槛：不扣健康，保持满值
+    func testHealthKeepsWithThreePoops() throws {
         let engine = try makeEngine { state in
             state.animals[0].poopCountdown = 10_000
             state.groundItems = (0..<3).map { index in
@@ -76,7 +93,7 @@ final class CareSystemTests: XCTestCase {
 
         _ = engine.tick(now: start.addingTimeInterval(60))
 
-        XCTAssertEqual(engine.state.animals[0].health, 95, accuracy: 1e-9)
+        XCTAssertEqual(engine.state.animals[0].health, 100, accuracy: 1e-9)
     }
 
     func testHealthDropsWhenStarving() throws {
@@ -94,7 +111,7 @@ final class CareSystemTests: XCTestCase {
         let engine = try makeEngine { state in
             state.animals[0].poopCountdown = 10_000
             state.animals[0].fullness = 0
-            state.groundItems = (0..<3).map { index in
+            state.groundItems = (0..<4).map { index in
                 GroundItem(id: GroundItemID(UInt64(index)),
                            kind: .poop(owner: state.animals[0].id),
                            spawnedAt: EngineTestSupport.now)
@@ -103,7 +120,8 @@ final class CareSystemTests: XCTestCase {
 
         _ = engine.tick(now: start.addingTimeInterval(60))
 
-        XCTAssertEqual(engine.state.animals[0].health, 92, accuracy: 1e-9)
+        // 便便(2) + 饿(3) - 回复(1) = 4/分钟
+        XCTAssertEqual(engine.state.animals[0].health, 96, accuracy: 1e-9)
     }
 
     func testHealthRecoversWhenCaredFor() throws {

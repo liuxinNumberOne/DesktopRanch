@@ -56,6 +56,8 @@ public struct GameConfig: Equatable {
         public let artStyle: ArtStyle
         public let adultPixels: Int
         public let babyPixels: Int
+        /// 习性描述文案（UI 详情面板只读展示）
+        public let habits: String
     }
 
     public struct Fullness: Equatable {
@@ -131,6 +133,8 @@ public struct GameConfig: Equatable {
             public let beeCounts: [Int]?
             public let maxLevel: Int?
             public let feedBelow: Double?
+            /// 各等级撒食时每种已解锁食物的个数上限（布谷屋专属），个数在 1~上限间随机
+            public let feedPerFoodMax: [Int]?
             public let rarePercentPerLevel: Double?
 
             /// 指定等级放出的蜜蜂数；没有配置该字段或等级越界时返回 0
@@ -138,6 +142,13 @@ public struct GameConfig: Equatable {
                 guard let beeCounts, !beeCounts.isEmpty else { return 0 }
                 let index = min(max(level - 1, 0), beeCounts.count - 1)
                 return beeCounts[index]
+            }
+
+            /// 指定等级撒食时每种已解锁食物的个数上限；没有配置该字段或等级越界时返回 1
+            public func feedPerFoodMax(level: Int) -> Int {
+                guard let feedPerFoodMax, !feedPerFoodMax.isEmpty else { return 1 }
+                let index = min(max(level - 1, 0), feedPerFoodMax.count - 1)
+                return max(feedPerFoodMax[index], 1)
             }
         }
 
@@ -162,6 +173,8 @@ public struct GameConfig: Equatable {
         public let buyFoxWithinMinutes: Double
         public let alpacaWithinHours: Double
         public let slotsAtLeastAfter72h: Int
+        /// 升满全部栏位的时限（小时），供经济模拟测试校准
+        public let slotsFullWithinHours: Double
     }
 
     public let version: Int

@@ -216,7 +216,8 @@ final class FacilitySystemTests: XCTestCase {
         XCTAssertTrue(engine.state.groundItems.isEmpty)
     }
 
-    func testCuckooLevelTwoUsesBetterUnlockedFood() throws {
+    /// Lv2 每样上限 1：全部已解锁食物各撒 1 个（新语义：种类齐全而不是只买最贵的）
+    func testCuckooScattersEveryUnlockedFood() throws {
         var state = try EngineTestSupport.makeState()
         state.wallet = 100
         state.adultsRaised = 20          // 解锁到蜂蜜蛋糕
@@ -227,12 +228,62 @@ final class FacilitySystemTests: XCTestCase {
 
         _ = engine.tick(now: start.addingTimeInterval(1))
 
-        let food = try XCTUnwrap(engine.state.groundItems.first)
-        guard case let .food(itemID, _, _) = food.kind else {
-            return XCTFail("期望食物")
+        var counts: [String: Int] = [:]
+        for item in engine.state.groundItems {
+            guard case let .food(itemID, _, _) = item.kind else { continue }
+            counts[itemID, default: 0] += 1
         }
-        XCTAssertEqual(itemID, "honey_cake")
-        XCTAssertEqual(engine.state.wallet, 55)
+        XCTAssertEqual(counts, ["carrot": 1, "alfalfa": 1, "apple": 1, "honey_cake": 1])
+        XCTAssertEqual(engine.state.wallet, 100 - (5 + 12 + 25 + 45))
+    }
+
+    /// 某个种类买不起时只跳过该种类，便宜的照撒（修复"金币不够买最贵食物就完全不喂"）
+    func testCuckooSkipsUnaffordableFoodButScattersRest() throws {
+        var state = try EngineTestSupport.makeState()
+        state.wallet = 30
+        state.adultsRaised = 5           // 解锁到苹果（蜂蜜蛋糕未解锁）
+        state.animals[0].fullness = 30
+        state.animals[0].poopCountdown = 10_000
+        state.facilities["cuckoo"] = FacilityState(level: 1, nextActionAt: start)
+        let engine = try EngineTestSupport.makeEngine(state: state)
+
+        _ = engine.tick(now: start.addingTimeInterval(1))
+
+        var itemIDs: [String] = []
+        for item in engine.state.groundItems {
+            guard case let .food(itemID, _, _) = item.kind else { continue }
+            itemIDs.append(itemID)
+        }
+        XCTAssertEqual(itemIDs, ["carrot", "alfalfa"])
+        XCTAssertEqual(engine.state.wallet, 30 - (5 + 12))
+    }
+
+    /// 满级每种已解锁食物随机撒 1~3 个，地面食物总量不超过 groundMax
+    func testCuckooMaxLevelScattersUpToThreePerFood() throws {
+        var state = try EngineTestSupport.makeState()
+        state.wallet = 10_000
+        state.adultsRaised = 20
+        state.animals[0].fullness = 30
+        state.animals[0].poopCountdown = 10_000
+        state.facilities["cuckoo"] = FacilityState(level: 5, nextActionAt: start)
+        let engine = try EngineTestSupport.makeEngine(state: state)
+
+        _ = engine.tick(now: start.addingTimeInterval(1))
+
+        let prices = ["carrot": 5, "alfalfa": 12, "apple": 25, "honey_cake": 45]
+        var counts: [String: Int] = [:]
+        for item in engine.state.groundItems {
+            guard case let .food(itemID, _, _) = item.kind else { continue }
+            counts[itemID, default: 0] += 1
+        }
+        var cost = 0
+        for (itemID, count) in counts {
+            XCTAssertGreaterThanOrEqual(count, 1, "\(itemID) 至少 1 个")
+            XCTAssertLessThanOrEqual(count, 3, "\(itemID) 至多 3 个")
+            cost += count * prices[itemID]!
+        }
+        XCTAssertLessThanOrEqual(engine.state.groundItems.count, 12)
+        XCTAssertEqual(engine.state.wallet, 10_000 - cost)
     }
 
     // MARK: - 定时

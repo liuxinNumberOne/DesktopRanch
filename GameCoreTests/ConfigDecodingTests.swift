@@ -5,7 +5,7 @@ final class ConfigDecodingTests: XCTestCase {
     func testRealBalanceFileDecodes() throws {
         let config = try GameConfigDecoder.decode(TestBalance.data())
 
-        XCTAssertEqual(config.version, 4)
+        XCTAssertEqual(config.version, 6)
         XCTAssertEqual(config.start.wallet, 100)
         XCTAssertEqual(config.start.giftAnimalID, "rabbit")
         XCTAssertEqual(config.start.quickFoodID, "carrot")
@@ -19,10 +19,15 @@ final class ConfigDecodingTests: XCTestCase {
         XCTAssertEqual(rabbit.coinAmount, 5)
         XCTAssertEqual(rabbit.coinEverySeconds, 30)
         XCTAssertEqual(rabbit.bagPayouts, 10)
-        XCTAssertEqual(rabbit.poopIntervalSeconds, 240...360)
+        XCTAssertEqual(rabbit.poopIntervalSeconds, 480...720)
         XCTAssertEqual(rabbit.movement, .hop)
         XCTAssertEqual(rabbit.adultPixels, 14)
         XCTAssertEqual(rabbit.babyPixels, 10)
+        XCTAssertFalse(rabbit.habits.isEmpty)
+        for animal in config.animals {
+            XCTAssertFalse(animal.habits.trimmingCharacters(in: .whitespaces).isEmpty,
+                           "\(animal.id) 缺少习性文案")
+        }
 
         let panda = try XCTUnwrap(config.animal(id: "panda"))
         XCTAssertEqual(panda.adultPixels, 24)
@@ -37,7 +42,8 @@ final class ConfigDecodingTests: XCTestCase {
         XCTAssertEqual(turtle.price, 888)
         XCTAssertEqual(turtle.growthSeconds, 120 * 60)
         XCTAssertEqual(turtle.coinAmount, 60)
-        XCTAssertEqual(turtle.artStyle, .pixel)
+        // 乌龟已换成平滑手绘风素材（2026-11-01）
+        XCTAssertEqual(turtle.artStyle, .smooth)
 
         XCTAssertEqual(config.fullness.decayPerSecond, 100.0 / 7200.0, accuracy: 1e-12)
         XCTAssertEqual(config.coins.petSeconds, 300)
@@ -65,14 +71,15 @@ final class ConfigDecodingTests: XCTestCase {
 
         XCTAssertEqual(config.names.count, 20)
         XCTAssertEqual(config.targets.firstAdultWithinMinutes, 10)
-        XCTAssertEqual(config.targets.slotsAtLeastAfter72h, 8)
+        XCTAssertEqual(config.targets.slotsAtLeastAfter72h, 20)
+        XCTAssertEqual(config.targets.slotsFullWithinHours, 240)
     }
 
     func testUnsupportedVersionIsRejected() throws {
         let text = try TestBalance.text()
-        let mutated = replace(text, "version: 4,", with: "version: 5,")
+        let mutated = replace(text, "version: 6,", with: "version: 7,")
         XCTAssertThrowsError(try GameConfigDecoder.decode(Data(mutated.utf8))) { error in
-            XCTAssertEqual(error as? ConfigError, .unsupportedVersion(5))
+            XCTAssertEqual(error as? ConfigError, .unsupportedVersion(7))
         }
     }
 

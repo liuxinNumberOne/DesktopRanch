@@ -118,7 +118,12 @@ public enum FacilitySystem {
                                             now: now)
             return collected
         case "broom": return sweepOnePoop(config: config, state: &state)
-        case "cuckoo": return feedHungry(config: config, state: &state, spec: spec, level: level, now: now)
+        case "cuckoo": return feedHungry(config: config,
+                                         state: &state,
+                                         spec: spec,
+                                         level: level,
+                                         now: now,
+                                         random: random)
         default: return []
         }
     }
@@ -182,32 +187,42 @@ public enum FacilitySystem {
         return [.walletChanged, .groundItemRemoved(id)]
     }
 
-    /// 布谷屋：给饱腹低于阈值的动物撒一份食物并自动扣钱；Lv2 起改用已解锁食物里最好的一种
+    /// 布谷屋：发现有饱腹低于阈值的动物时，给每种已解锁食物各撒 1~feedPerFoodMax(等级) 个在地上
+    /// （自动扣钱；某个种类买不起就跳过，不因最贵的买不起而整体罢工；地面食物总量不超过 groundMax）
     private static func feedHungry(config: GameConfig,
                                    state: inout GameState,
                                    spec: GameConfig.Facilities.Facility,
                                    level: Int,
-                                   now: Date) -> [GameEvent] {
+                                   now: Date,
+                                   random: RandomSource) -> [GameEvent] {
         let threshold = spec.feedBelow ?? 50
         guard state.animals.contains(where: { $0.fullness < threshold }) else { return [] }
-        guard FeedingSystem.foodCount(in: state) < config.food.groundMax else { return [] }
 
+        let cap = spec.feedPerFoodMax(level: level)
         let foods = config.items.filter {
             $0.kind == .food && $0.enabled && UnlockSystem.isItemUnlocked($0, state: state)
         }
-        guard !foods.isEmpty else { return [] }
-        let sorted = foods.sorted { $0.price < $1.price }
-        guard let chosen = level >= 2 ? sorted.last : sorted.first else { return [] }
-        guard state.wallet >= chosen.price else { return [] }
-
-        state.wallet -= chosen.price
-        let id = GroundItemID(state.nextEntityID)
-        state.nextEntityID += 1
-        state.groundItems.append(GroundItem(id: id,
-                                            kind: .food(itemID: chosen.id, assignedTo: nil, eatAt: nil),
-                                            spawnedAt: now))
-
-        var events: [GameEvent] = [.walletChanged, .groundItemSpawned(id)]
+        var events: [GameEvent] = []
+        var scattered = 0
+        for food in foods {
+            guard FeedingSystem.foodCount(in: state) + scattered < config.food.groundMax else { break }
+            guard state.wallet >= food.price else { continue }
+            let room = config.food.groundMax - FeedingSystem.foodCount(in: state) - scattered
+            let count = min(random.nextInt(in: 1..<(cap + 1)), room)
+            for _ in 0..<count {
+                guard state.wallet >= food.price else { break }
+                state.wallet -= food.price
+                let id = GroundItemID(state.nextEntityID)
+                state.nextEntityID += 1
+                state.groundItems.append(GroundItem(id: id,
+                                                    kind: .food(itemID: food.id, assignedTo: nil, eatAt: nil),
+                                                    spawnedAt: now))
+                events.append(.groundItemSpawned(id))
+                scattered += 1
+            }
+        }
+        guard scattered > 0 else { return [] }
+        events.insert(.walletChanged, at: 0)
         events += FeedingSystem.assignUnassignedFood(config: config, state: &state, now: now)
         return events
     }

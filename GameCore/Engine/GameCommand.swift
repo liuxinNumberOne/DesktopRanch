@@ -6,10 +6,12 @@ public enum GameCommand: Equatable {
     case release(AnimalID)
     case buySlot
     case setQuickFood(itemID: String)
+    case clearQuickFood                       // 撤销快捷食物（快捷栏恢复空）
 
     // 牧场交互（GDD 3.3~3.5）
     case tapAnimal(AnimalID)                  // 收取钱袋 + 抚摸
     case dropFood(itemID: String)             // 投喂模式下点击牧场，扣钱并生成地面食物
+    case dropMedicine(itemID: String)         // 商店"随机投放"药品：扣钱生成地面药，生病动物自动认领吃掉
     case useMedicine(animalID: AnimalID, itemID: String)
     case treatAllSick(itemID: String)         // 给所有生病动物连续用药直到痊愈或金币不够
     case pickUp(GroundItemID)                 // 金币划过拾取 / 便便点击清理

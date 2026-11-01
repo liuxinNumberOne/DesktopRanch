@@ -67,6 +67,68 @@ public enum CareSystem {
         return interval.lowerBound + (interval.upperBound - interval.lowerBound) * random.nextDouble()
     }
 
+    /// 地面药品：把没人认领的药分配给健康最低的生病动物（无人生病则留在地面等下轮）。
+    /// 一只动物同时只认领一个地面物（食物与药合并计数），避免同一只同时奔向两处。
+    public static func assignUnassignedMedicine(config: GameConfig, state: inout GameState, now: Date) -> [GameEvent] {
+        var events: [GameEvent] = []
+        var claimedAnimals = Set<AnimalID>()
+        for item in state.groundItems {
+            switch item.kind {
+            case let .food(_, assignedTo, _), let .medicine(_, assignedTo, _):
+                if let assignedTo {
+                    claimedAnimals.insert(assignedTo)
+                }
+            case .coin, .poop:
+                break
+            }
+        }
+
+        for index in state.groundItems.indices {
+            guard case let .medicine(itemID, assignedTo, _) = state.groundItems[index].kind,
+                  assignedTo == nil else { continue }
+            guard let candidate = state.animals
+                .filter({ isSick(config: config, animal: $0) && !claimedAnimals.contains($0.id) })
+                .min(by: { $0.health < $1.health }) else { break }
+
+            let takeAt = now.addingTimeInterval(config.food.eatDelaySeconds)
+            state.groundItems[index].kind = .medicine(itemID: itemID, assignedTo: candidate.id, takeAt: takeAt)
+            claimedAnimals.insert(candidate.id)
+            events.append(.foodAssigned(state.groundItems[index].id, to: candidate.id))
+        }
+        return events
+    }
+
+    /// 到点吃掉已认领的地面药：恢复健康（上限 100），移除物品。
+    /// 认领的动物已消失时药退回无人认领状态，等下一轮重新分配。
+    public static func takeDueMedicine(config: GameConfig, state: inout GameState, now: Date) -> [GameEvent] {
+        var events: [GameEvent] = []
+        var indicesToRemove: [Int] = []
+
+        for index in state.groundItems.indices {
+            guard case let .medicine(itemID, assignedTo, takeAt) = state.groundItems[index].kind,
+                  let animalID = assignedTo else { continue }
+            guard let takeAt, takeAt <= now else { continue }
+
+            guard let animalIndex = state.animals.firstIndex(where: { $0.id == animalID }),
+                  let item = config.item(id: itemID) else {
+                state.groundItems[index].kind = .medicine(itemID: itemID, assignedTo: nil, takeAt: nil)
+                continue
+            }
+
+            state.animals[animalIndex].health = min(100, state.animals[animalIndex].health + (item.health ?? 0))
+            events.append(.foodEaten(state.groundItems[index].id, by: animalID))
+            events.append(.animalStatusChanged(animalID))
+            indicesToRemove.append(index)
+        }
+
+        for index in indicesToRemove.sorted(by: >) {
+            let id = state.groundItems[index].id
+            state.groundItems.remove(at: index)
+            events.append(.groundItemRemoved(id))
+        }
+        return events
+    }
+
     /// 用药：扣钱并把健康补上去；重病需两剂由"单剂 +40"自然产生，不做特判。
     public static func useMedicine(config: GameConfig,
                                    state: inout GameState,

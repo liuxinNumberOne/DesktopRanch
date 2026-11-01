@@ -35,7 +35,8 @@ enum ConfigMapper {
                                      movement: movement,
                                      artStyle: GameConfig.Animal.ArtStyle(rawValue: animal.art ?? "pixel") ?? .pixel,
                                      adultPixels: animal.pixels.adult,
-                                     babyPixels: animal.pixels.baby)
+                                     babyPixels: animal.pixels.baby,
+                                     habits: animal.habits)
         }
 
         let items = try document.items.map { item -> GameConfig.Item in
@@ -60,6 +61,7 @@ enum ConfigMapper {
                                            beeCounts: facility.beeCounts,
                                            maxLevel: facility.maxLevel,
                                            feedBelow: facility.feedBelow,
+                                           feedPerFoodMax: facility.feedPerFoodMax,
                                            rarePercentPerLevel: facility.rarePercentPerLevel)
         }
 
@@ -116,7 +118,8 @@ enum ConfigMapper {
             targets: GameConfig.Targets(firstAdultWithinMinutes: document.targets.firstAdultWithinMinutes,
                                         buyFoxWithinMinutes: document.targets.buyFoxWithinMinutes,
                                         alpacaWithinHours: document.targets.alpacaWithinHours,
-                                        slotsAtLeastAfter72h: document.targets.slotsAtLeastAfter72h)
+                                        slotsAtLeastAfter72h: document.targets.slotsAtLeastAfter72h,
+                                        slotsFullWithinHours: document.targets.slotsFullWithinHours)
         )
     }
 }

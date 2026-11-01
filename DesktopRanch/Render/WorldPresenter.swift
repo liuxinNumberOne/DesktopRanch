@@ -352,6 +352,12 @@ final class WorldPresenter {
             food.position = CGPoint(x: point.x.rounded(), y: (groundY + 10).rounded())
             return food
 
+        case let .medicine(itemID, _, _):
+            let node = FoodNode(itemID: item.id, foodItemID: itemID, fallbackColor: .systemPink, iconName: "medicine")
+            node.position = CGPoint(x: CGFloat.random(in: bounds.minX...max(bounds.maxX, bounds.minX + 1)).rounded(),
+                                    y: (groundY + 10).rounded())
+            return node
+
         case .poop:
             let poop = PoopNode(itemID: item.id)
             poop.position = CGPoint(x: CGFloat.random(in: bounds.minX...max(bounds.maxX, bounds.minX + 1)).rounded(),
@@ -362,8 +368,13 @@ final class WorldPresenter {
 
     private func assignedFoodPosition(for animal: AnimalState, state: GameState) -> CGPoint? {
         for item in state.groundItems {
-            if case let .food(_, assignedTo, _) = item.kind, assignedTo == animal.id {
-                return itemPosition(for: item.id)
+            switch item.kind {
+            case let .food(_, assignedTo, _), let .medicine(_, assignedTo, _):
+                if assignedTo == animal.id {
+                    return itemPosition(for: item.id)
+                }
+            case .coin, .poop:
+                break
             }
         }
         return nil

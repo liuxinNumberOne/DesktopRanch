@@ -97,6 +97,8 @@ public struct GroundItem: Codable, Equatable {
         case coin(value: Int)
         case poop(owner: AnimalID)
         case food(itemID: String, assignedTo: AnimalID?, eatAt: Date?)
+        /// 地面药品：生病动物自动认领，到点吃掉恢复健康（位置由表现层随机）
+        case medicine(itemID: String, assignedTo: AnimalID?, takeAt: Date?)
     }
 
     public let id: GroundItemID

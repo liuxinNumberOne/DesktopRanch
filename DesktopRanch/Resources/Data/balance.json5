@@ -8,7 +8,7 @@
 // 设计意图与规则说明见 GDD.md；改完建议跑一次经济模拟测试，看节奏是否偏离 targets。
 // 格式为 JSON5：可写注释、键名可不加引号、允许末尾逗号。
 {
-  version: 4,
+  version: 6,
 
   // ======================== 开局 ========================
   start: {
@@ -21,12 +21,14 @@
   slots: {
     initial: 4,                // 免费栏位数（赠送的兔子占 1 个）
     // 依次扩建第 5、6、7…个栏位的价格；栏位上限 = initial + 价格个数（当前 4+26=30）
-    // 第 13 位起按约 1.6 倍放缓，避免后期栏位贵到买不起
+    // 节奏目标：贪心玩家约 10 天升满（2026-11-01）。形状原则：前 14 档温和（给动物升级留资金），
+    // 中段平缓防止"栏位吃钱→动物升级不动"死锁，后段趁产出起飞再陡起来。
     prices: [
       100, 300, 800, 2000, 5000, 12000, 30000, 75000,
-      120000, 190000, 300000, 480000, 770000, 1200000,
-      1900000, 3100000, 5000000, 8000000, 13000000, 21000000,
-      33000000, 53000000, 85000000, 140000000, 220000000, 350000000,
+      150000, 250000, 400000, 650000, 1000000, 1600000,
+      2500000, 4000000, 6000000, 9000000, 13000000,
+      18000000, 26000000, 38000000, 55000000,
+      120000000, 200000000, 260000000,
     ],
   },
 
@@ -52,16 +54,26 @@
   // movement:     walk 行走 / hop 跳跃 / fly 飞行 / bounce 弹跳 / slow 慢走 / crawl 爬行
   // pixels:       素材像素尺寸（屏幕上 ×3 显示）
   // art:          画风 pixel（默认，最近邻）| smooth（平滑缩放，适合非像素重绘素材）
+  // habits:       动物习性描述文案（牧场/商店详情面板展示用）
   animals: [
-    { id: "rabbit", name: "兔子",   enabled: true,  price: 50,    growthMinutes: 10,  coinAmount: 5,    coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "hop",    pixels: { adult: 14, baby: 10 } },
-    { id: "cat",    name: "小猫",   enabled: true,  price: 150,   growthMinutes: 20,  coinAmount: 11,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "walk",   pixels: { adult: 14, baby: 10 } },
-    { id: "fox",    name: "狐狸",   enabled: true,  price: 400,   growthMinutes: 40,  coinAmount: 24,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "walk",   pixels: { adult: 16, baby: 11 } },
-    { id: "parrot", name: "鹦鹉",   enabled: true,  price: 1000,  growthMinutes: 90,  coinAmount: 50,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "fly",    pixels: { adult: 13, baby: 10 }, art: "smooth" },
-    { id: "alpaca", name: "羊驼",   enabled: true,  price: 2600,  growthMinutes: 180, coinAmount: 110,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "slow",   pixels: { adult: 20, baby: 14 } },
-    { id: "panda",  name: "大熊猫", enabled: true,  price: 40000, growthMinutes: 720, coinAmount: 1150, coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "slow",   pixels: { adult: 24, baby: 16 }, art: "smooth" },
-    { id: "slime",  name: "史莱姆", enabled: true,  price: 6500,  growthMinutes: 300, coinAmount: 240,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "bounce", pixels: { adult: 15, baby: 11 }, art: "smooth" },
-    { id: "whale",  name: "鲸鱼",   enabled: true,  price: 16000, growthMinutes: 480, coinAmount: 520,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "fly",    pixels: { adult: 18, baby: 13 }, art: "smooth" },
-    { id: "turtle", name: "乌龟",   enabled: true,  price: 888,   growthMinutes: 120, coinAmount: 60,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [4, 6], movement: "crawl",  pixels: { adult: 16, baby: 11 } },
+    { id: "rabbit", name: "兔子",   enabled: true,  price: 50,    growthMinutes: 10,  coinAmount: 5,    coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [8, 12], movement: "hop",    pixels: { adult: 14, baby: 10 }, art: "smooth",
+      habits: "蹦蹦跳跳的急性子，撒出的食物它总是第一个到。" },
+    { id: "cat",    name: "小猫",   enabled: true,  price: 150,   growthMinutes: 20,  coinAmount: 11,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [8, 12], movement: "walk",   pixels: { adult: 14, baby: 10 }, art: "smooth",
+      habits: "悠闲的踱步者，吃饱了就爱找个角落打盹。" },
+    { id: "fox",    name: "狐狸",   enabled: true,  price: 400,   growthMinutes: 40,  coinAmount: 24,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [8, 12], movement: "walk",   pixels: { adult: 16, baby: 11 }, art: "smooth",
+      habits: "好奇心旺盛，吃饱后喜欢在牧场里四处溜达。" },
+    { id: "parrot", name: "鹦鹉",   enabled: true,  price: 1000,  growthMinutes: 90,  coinAmount: 50,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [8, 12], movement: "fly",    pixels: { adult: 13, baby: 10 }, art: "smooth",
+      habits: "会飞的伙伴，沿斜线起降，巡航在半空 30%~70% 的高度。" },
+    { id: "alpaca", name: "羊驼",   enabled: true,  price: 2600,  growthMinutes: 180, coinAmount: 110,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [8, 12], movement: "slow",   pixels: { adult: 20, baby: 14 },
+      habits: "慢性子大个子，走路慢悠悠，从不着急；开心时会原地蹦跶。" },
+    { id: "panda",  name: "大熊猫", enabled: true,  price: 40000, growthMinutes: 720, coinAmount: 1150, coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [8, 12], movement: "slow",   pixels: { adult: 24, baby: 16 }, art: "smooth",
+      habits: "喜竹——场上有竹林装饰时，闲逛会优先走到竹林旁；静止时在待机、吃竹子、挥手玩耍间随机，移动可能两脚走、四肢快爬或滚动一周。" },
+    { id: "slime",  name: "史莱姆", enabled: true,  price: 6500,  growthMinutes: 300, coinAmount: 240,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [8, 12], movement: "bounce", pixels: { adult: 15, baby: 11 }, art: "smooth",
+      habits: "胆小——被其他动物碰到会跳开躲开，但不怕同类；彩色品质有专属皮肤。" },
+    { id: "whale",  name: "鲸鱼",   enabled: true,  price: 16000, growthMinutes: 480, coinAmount: 520,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [8, 12], movement: "fly",    pixels: { adult: 18, baby: 13 }, art: "smooth",
+      habits: "在空中慢速游动，每次飞行的速度与高度都随机。" },
+    { id: "turtle", name: "乌龟",   enabled: true,  price: 888,   growthMinutes: 120, coinAmount: 60,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [8, 12], movement: "crawl",  pixels: { adult: 16, baby: 11 }, art: "smooth",
+      habits: "极慢，走路全牧场垫底，但胜在省心。" },
   ],
 
   // ======================== 饱腹 ========================
@@ -105,8 +117,8 @@
   health: {
     sickBelow: 50,             // 健康低于此值生病：产币减半、幼崽停止成长
     stopBelow: 20,             // 健康低于此值停产
-    poopPenaltyAtLeast: 3,     // 名下便便达到几坨开始扣健康
-    poopPenaltyPerMinute: 5,
+    poopPenaltyAtLeast: 4,     // 名下便便达到几坨开始扣健康（单坨便便是清理间隙的常态，不惩罚）
+    poopPenaltyPerMinute: 1,   // 达标后每分钟扣 1（有惩罚期间不叠加自然回复），挂着达标量约 50 分钟才病一只
     starvingPenaltyPerMinute: 3, // 饱腹为 0 时每分钟扣健康
     recoverPerMinute: 1,       // 以上都不满足时每分钟回复
     maxPoopPerAnimal: 5,       // 名下便便达到此数后暂停产便
@@ -133,9 +145,11 @@
       // beeCounts 是各等级放出的蜜蜂数（数组按等级 Lv1..Lv5，与 intervalSeconds 等长）
       { id: "beehive", name: "金钱蜂巢", price: 800,  intervalSeconds: [60, 50, 40, 30, 20], beeCounts: [1, 3, 6, 10, 15] },
       // 魔法扫帚：每隔 intervalSeconds 自动清一坨便便
-      { id: "broom",   name: "魔法扫帚", price: 1500, intervalSeconds: [90, 75, 60, 45, 30] },
-      // 布谷屋：每隔 intervalSeconds 给饱腹 < feedBelow 的动物撒一份食物（自动扣钱），Lv2 起用更好的已解锁食物
-      { id: "cuckoo",  name: "布谷屋",   price: 3000, intervalSeconds: [300, 300, 300, 300, 300], feedBelow: 50 },
+      { id: "broom",   name: "魔法扫帚", price: 1500, intervalSeconds: [60, 50, 40, 30, 20] },
+      // 布谷屋：每隔 intervalSeconds 检查一次，发现有饱腹 < feedBelow 的动物时，
+      // 给每种已解锁食物各撒 1~feedPerFoodMax(等级) 个在地上（自动扣钱，买不起的种类跳过）；
+      // 间隔与每样上限都随等级递减（数组按等级 Lv1..Lv5，与 intervalSeconds 等长）
+      { id: "cuckoo",  name: "布谷屋",   price: 3000, intervalSeconds: [90, 75, 60, 45, 30], feedBelow: 50, feedPerFoodMax: [1, 1, 2, 2, 3] },
     ],
   },
 
@@ -162,6 +176,7 @@
     firstAdultWithinMinutes: 10,  // 开局多少分钟内第一只兔子成年
     buyFoxWithinMinutes: 30,      // 开局多少分钟内买得起狐狸
     alpacaWithinHours: 72,        // 多少小时内解锁羊驼
-    slotsAtLeastAfter72h: 8,      // 72 小时后栏位至少多少
+    slotsAtLeastAfter72h: 20,     // 72 小时后栏位至少多少（贪心机器人模拟口径）
+    slotsFullWithinHours: 240,    // 多少小时内升满全部栏位（2026-11-01 用户决定：约 10 天毕业）
   },
 }
