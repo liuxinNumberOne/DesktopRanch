@@ -10,3 +10,6 @@ build/
 
 # AI 设计稿（仅作参考，最终素材在 Assets.xcassets）
 assets/generated/
+
+# ZCode 会话元数据（计划/任务状态），不入库
+.zcode/
