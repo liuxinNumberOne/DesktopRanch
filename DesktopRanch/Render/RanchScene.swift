@@ -403,44 +403,22 @@ final class RanchScene: SKScene {
     }
 
     private func wireHouse(_ house: HouseNode) {
-        house.onToggleMenu = { [weak house] in
-            guard let house else { return }
-            house.setMenuExpanded(!house.menuExpanded)
+        house.onHouseTap = { [weak self] in
+            guard let self else { return }
+            self.ranchDelegate?.ranchScene(self, requestedUI: .togglePanel)
         }
         house.onQuickFood = { [weak self] in
             guard let self else { return }
             self.ranchDelegate?.ranchScene(self, requestedItemModeWith: self.session.state.quickFoodID)
-        }
-        house.onShop = { [weak self] in
-            guard let self else { return }
-            self.ranchDelegate?.ranchScene(self, requestedUI: .showShop)
-        }
-        house.onPasture = { [weak self] in
-            guard let self else { return }
-            self.ranchDelegate?.ranchScene(self, requestedUI: .showPasture(selecting: nil))
-        }
-        house.onSettings = { [weak self] in
-            guard let self else { return }
-            self.ranchDelegate?.ranchScene(self, requestedUI: .showSettings)
         }
     }
 
     private func handleUIAction(named name: String) {
         switch name {
         case "ui.house.toggle":
-            house?.onToggleMenu?()
+            house?.onHouseTap?()
         case "ui.quickfood":
-            house?.setMenuExpanded(false)
             house?.onQuickFood?()
-        case "ui.shop":
-            house?.setMenuExpanded(false)
-            house?.onShop?()
-        case "ui.pasture":
-            house?.setMenuExpanded(false)
-            house?.onPasture?()
-        case "ui.settings":
-            house?.setMenuExpanded(false)
-            house?.onSettings?()
         default:
             break
         }

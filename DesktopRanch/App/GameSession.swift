@@ -25,6 +25,8 @@ enum GameUIRequest: Equatable {
     case showPasture(selecting: AnimalID?)
     case showSettings
     case welcomeBack(OfflineSummary)
+    /// 点击小屋：弹窗已开则关、未开则开（开关语义由 FloatingPanelController 落实）
+    case togglePanel
 }
 
 /// 组合根与 GameCore 之间的唯一桥梁：驱动 1s tick、分发命令、广播事件、触发存档与离线结算。

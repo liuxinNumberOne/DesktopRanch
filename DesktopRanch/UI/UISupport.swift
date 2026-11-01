@@ -39,6 +39,13 @@ final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
+/// 牧场/商店面板用的动物头像：直接加载各物种图集的 idle_0 imageset（asset catalog 支持 NSImage(named:)）。
+enum AnimalAvatar {
+    static func image(speciesID: String, isAdult: Bool) -> NSImage? {
+        NSImage(named: "\(speciesID)_\(isAdult ? "adult" : "baby")_idle_0")
+    }
+}
+
 enum UIBuild {
     static func label(_ text: String = "",
                       font: NSFont = .systemFont(ofSize: 11),

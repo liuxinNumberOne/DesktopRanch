@@ -118,7 +118,6 @@ final class PanelController {
     }
 
     private func beginInputMode(_ mode: RanchScene.InputMode, log: String) {
-        scene.house?.setMenuExpanded(false)
         scene.setInputMode(mode)
         itemModeHasEnteredStrip = false
         lastItemModeTimerResetAt = .distantPast

@@ -1,15 +1,18 @@
 import AppKit
 import GameCore
 
-/// 牧场面板（M1）：顶部栏位与扩建，左侧动物列表，右侧 GDD D7 详情 + 放归。
-/// 右键动物打开时由 `select(animalID:)` 选中对应动物。
+/// 牧场面板：顶部栏位与扩建，左侧正方形栏位网格（动物头像 + 病徽），
+/// 右侧 GDD D7 详情（含习性文案）+ 放归。右键动物打开时由 `select(animalID:)` 选中。
 final class PastureViewController: PanelContentViewController {
+    private static let cellSide: CGFloat = 74
+    private static let columns = 3
+
     private let slotsLabel = UIBuild.label(font: .systemFont(ofSize: 11, weight: .medium))
     private let slotButton = ActionButton(title: "扩建")
-    private let listScroll = NSScrollView()
-    private let listStack = UIBuild.verticalStack(spacing: 4)
-    private var rows: [AnimalID: PastureListRowView] = [:]
-    private var listSignature = ""
+    private let gridScroll = NSScrollView()
+    private let gridStack = UIBuild.verticalStack(spacing: 4)
+    private var animalCells: [AnimalID: SlotCellView] = [:]
+    private var gridSignature = ""
     private var selectedID: AnimalID?
     private let statusLabel = UIBuild.label(font: .systemFont(ofSize: 10), color: UIStyle.secondaryText)
 
@@ -26,6 +29,13 @@ final class PastureViewController: PanelContentViewController {
     private let productionValue = UIBuild.label(font: .systemFont(ofSize: 10.5))
     private let bagValue = UIBuild.label(font: .systemFont(ofSize: 10.5))
     private let petValue = UIBuild.label(font: .systemFont(ofSize: 10.5))
+    private let habitsValue: NSTextField = {
+        let label = UIBuild.label(font: .systemFont(ofSize: 10), color: UIStyle.secondaryText)
+        label.lineBreakMode = .byWordWrapping
+        // 长习性按需折行，不允许单行宽度把弹窗撑宽
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return label
+    }()
     private let releaseButton = ActionButton(title: "放归")
 
     override func loadView() {
@@ -39,22 +49,22 @@ final class PastureViewController: PanelContentViewController {
         slotButton.handler = { [weak self] in self?.buySlot() }
         root.addSubview(slotButton)
 
-        listStack.orientation = .vertical
-        listStack.alignment = .leading
-        listStack.spacing = 4
-        listScroll.drawsBackground = false
-        listScroll.hasVerticalScroller = true
-        listScroll.hasHorizontalScroller = false
-        listScroll.autohidesScrollers = true
-        listScroll.scrollerStyle = .overlay
-        listScroll.borderType = .noBorder
-        listScroll.documentView = listStack
-        listScroll.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(listScroll)
+        gridStack.orientation = .vertical
+        gridStack.alignment = .leading
+        gridStack.spacing = 4
+        gridScroll.drawsBackground = false
+        gridScroll.hasVerticalScroller = true
+        gridScroll.hasHorizontalScroller = false
+        gridScroll.autohidesScrollers = true
+        gridScroll.scrollerStyle = .overlay
+        gridScroll.borderType = .noBorder
+        gridScroll.documentView = gridStack
+        gridScroll.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(gridScroll)
         NSLayoutConstraint.activate([
-            listStack.leadingAnchor.constraint(equalTo: listScroll.contentView.leadingAnchor),
-            listStack.topAnchor.constraint(equalTo: listScroll.contentView.topAnchor),
-            listStack.widthAnchor.constraint(equalTo: listScroll.contentView.widthAnchor, constant: -2),
+            gridStack.leadingAnchor.constraint(equalTo: gridScroll.contentView.leadingAnchor),
+            gridStack.topAnchor.constraint(equalTo: gridScroll.contentView.topAnchor),
+            gridStack.widthAnchor.constraint(equalTo: gridScroll.contentView.widthAnchor, constant: -2),
         ])
 
         buildDetailView()
@@ -64,6 +74,7 @@ final class PastureViewController: PanelContentViewController {
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(statusLabel)
 
+        let gridWidth = Self.cellSide * CGFloat(Self.columns) + 8
         NSLayoutConstraint.activate([
             slotsLabel.topAnchor.constraint(equalTo: root.topAnchor, constant: 8),
             slotsLabel.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
@@ -73,15 +84,15 @@ final class PastureViewController: PanelContentViewController {
             slotButton.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
             slotButton.widthAnchor.constraint(equalToConstant: 82),
 
-            listScroll.topAnchor.constraint(equalTo: slotsLabel.bottomAnchor, constant: 6),
-            listScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
-            listScroll.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: -4),
-            listScroll.widthAnchor.constraint(equalToConstant: 126),
+            gridScroll.topAnchor.constraint(equalTo: slotsLabel.bottomAnchor, constant: 6),
+            gridScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
+            gridScroll.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: -4),
+            gridScroll.widthAnchor.constraint(equalToConstant: gridWidth),
 
-            detailView.topAnchor.constraint(equalTo: listScroll.topAnchor),
-            detailView.leadingAnchor.constraint(equalTo: listScroll.trailingAnchor, constant: 10),
+            detailView.topAnchor.constraint(equalTo: gridScroll.topAnchor),
+            detailView.leadingAnchor.constraint(equalTo: gridScroll.trailingAnchor, constant: 10),
             detailView.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
-            detailView.bottomAnchor.constraint(equalTo: listScroll.bottomAnchor),
+            detailView.bottomAnchor.constraint(equalTo: gridScroll.bottomAnchor),
 
             statusLabel.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
             statusLabel.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
@@ -109,10 +120,8 @@ final class PastureViewController: PanelContentViewController {
         if selectedID == nil {
             selectedID = state.animals.first?.id
         }
-        rebuildListIfNeeded()
-        for (id, row) in rows {
-            row.isSelected = (id == selectedID)
-        }
+        rebuildGridIfNeeded()
+        updateSelection()
         updateTopBar()
         updateDetail()
     }
@@ -174,6 +183,32 @@ final class PastureViewController: PanelContentViewController {
             previous = rowView
         }
 
+        // 习性：多行文案，占 3 行高
+        let habitsTitle = UIBuild.label("习性", font: .systemFont(ofSize: 10), color: UIStyle.secondaryText)
+        let habitsRow = NSView()
+        habitsTitle.translatesAutoresizingMaskIntoConstraints = false
+        habitsValue.translatesAutoresizingMaskIntoConstraints = false
+        habitsRow.addSubview(habitsTitle)
+        habitsRow.addSubview(habitsValue)
+        habitsRow.translatesAutoresizingMaskIntoConstraints = false
+        detailView.addSubview(habitsRow)
+
+        constraints += [
+            habitsRow.topAnchor.constraint(equalTo: previous.bottomAnchor, constant: 2),
+            habitsRow.leadingAnchor.constraint(equalTo: detailView.leadingAnchor),
+            habitsRow.trailingAnchor.constraint(equalTo: detailView.trailingAnchor),
+            habitsRow.heightAnchor.constraint(equalToConstant: 42),
+
+            habitsTitle.leadingAnchor.constraint(equalTo: habitsRow.leadingAnchor),
+            habitsTitle.firstBaselineAnchor.constraint(equalTo: habitsValue.firstBaselineAnchor),
+            habitsTitle.widthAnchor.constraint(equalToConstant: 46),
+
+            habitsValue.leadingAnchor.constraint(equalTo: habitsTitle.trailingAnchor, constant: 2),
+            habitsValue.trailingAnchor.constraint(equalTo: habitsRow.trailingAnchor),
+            habitsValue.topAnchor.constraint(equalTo: habitsRow.topAnchor, constant: 2),
+        ]
+        previous = habitsRow
+
         releaseButton.translatesAutoresizingMaskIntoConstraints = false
         releaseButton.handler = { [weak self] in self?.releaseSelected() }
         detailView.addSubview(releaseButton)
@@ -208,6 +243,7 @@ final class PastureViewController: PanelContentViewController {
             for value in [speciesValue, qualityValue, growthValue, fullnessValue, healthValue, productionValue, bagValue, petValue] {
                 value.stringValue = "—"
             }
+            habitsValue.stringValue = "—"
             releaseButton.isHidden = true
             return
         }
@@ -223,6 +259,7 @@ final class PastureViewController: PanelContentViewController {
         releaseButton.title = "放归（返还 \(UIFmt.coins(engine.releaseRefund(for: animal))) 金币）"
 
         if let species = engine.species(of: animal) {
+            habitsValue.stringValue = species.habits
             if engine.isAdult(animal) {
                 growthValue.stringValue = "已成年"
             } else {
@@ -236,6 +273,7 @@ final class PastureViewController: PanelContentViewController {
             }
             productionValue.stringValue = "\(UIFmt.amount(engine.coinPerPayout(for: animal))) 金币 / \(UIFmt.amount(species.coinEverySeconds)) 秒"
         } else {
+            habitsValue.stringValue = "—"
             growthValue.stringValue = "—"
             productionValue.stringValue = "—"
         }
@@ -248,8 +286,8 @@ final class PastureViewController: PanelContentViewController {
         }
     }
 
-    /// 列表按当前单次产币从低到高排列（与详情「产出」同口径：含幼崽/生病折减）。
-    /// 同产出按入场顺序，避免排序不稳定导致行来回跳。
+    /// 栏位网格按当前单次产币从低到高排列（与详情「产出」同口径），其余为空/锁定格。
+    /// 同产出按入场顺序，避免排序不稳定导致格子来回跳。
     private func sortedByOutput(_ animals: [AnimalState]) -> [AnimalState] {
         let engine = session.engine
         var ordered = animals.enumerated().map { (index: $0.offset, animal: $0.element) }
@@ -262,47 +300,66 @@ final class PastureViewController: PanelContentViewController {
         return ordered.map { $0.animal }
     }
 
-    private func rebuildListIfNeeded() {
+    private func rebuildGridIfNeeded() {
         let engine = session.engine
         let animals = sortedByOutput(session.state.animals)
+        let unlocked = session.state.unlockedSlots
         let signature = animals.map { animal in
-            "\(animal.id.rawValue):\(animal.name):\(engine.isAdult(animal) ? 1 : 0):\(engine.isSick(animal) ? 1 : 0)"
-        }.joined(separator: "|")
-        guard signature != listSignature else { return }
-        listSignature = signature
+            "\(animal.id.rawValue):\(engine.isAdult(animal) ? 1 : 0):\(engine.isSick(animal) ? 1 : 0)"
+        }.joined(separator: "|") + "#\(unlocked)"
+        guard signature != gridSignature else { return }
+        gridSignature = signature
 
-        for view in listStack.arrangedSubviews {
-            listStack.removeArrangedSubview(view)
+        for view in gridStack.arrangedSubviews {
+            gridStack.removeArrangedSubview(view)
             view.removeFromSuperview()
         }
-        rows.removeAll()
+        animalCells.removeAll()
 
-        if animals.isEmpty {
-            let empty = UIBuild.label("还没有动物", font: .systemFont(ofSize: 10.5), color: UIStyle.secondaryText)
-            empty.heightAnchor.constraint(equalToConstant: 30).isActive = true
-            listStack.addArrangedSubview(empty)
-            return
+        var cells: [SlotCellView] = []
+        for animal in animals {
+            let cell = SlotCellView(animal: animal,
+                                    avatar: AnimalAvatar.image(speciesID: animal.speciesID,
+                                                               isAdult: engine.isAdult(animal)),
+                                    isSick: engine.isSick(animal))
+            cell.onSelect = { [weak self] id in self?.selectRow(id) }
+            animalCells[animal.id] = cell
+            cells.append(cell)
+        }
+        for _ in 0..<max(unlocked - animals.count, 0) {
+            cells.append(SlotCellView.empty())
+        }
+        let lockedCount = session.config.maxSlots - unlocked
+        for index in 0..<lockedCount {
+            let price = index == 0 ? session.engine.nextSlotPrice : nil
+            cells.append(SlotCellView.locked(priceText: price.map { UIFmt.coins($0) }) { [weak self] in
+                self?.buySlot()
+            })
         }
 
-        for animal in animals {
-            let speciesName = session.config.animal(id: animal.speciesID)?.name ?? animal.speciesID
-            let qualityText = UIFmt.quality(animal.quality, config: session.config)
-            let row = PastureListRowView(animal: animal,
-                                         speciesName: speciesName,
-                                         qualityText: qualityText,
-                                         isAdult: engine.isAdult(animal))
-            row.onSelect = { [weak self] id in self?.selectRow(id) }
-            listStack.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: listStack.widthAnchor).isActive = true
-            rows[animal.id] = row
+        // 按 columns 个一行摆进网格
+        var index = 0
+        while index < cells.count {
+            let rowCells = Array(cells[index..<min(index + Self.columns, cells.count)])
+            let row = NSStackView(views: rowCells)
+            row.orientation = .horizontal
+            row.spacing = 4
+            row.alignment = .top
+            row.translatesAutoresizingMaskIntoConstraints = false
+            gridStack.addArrangedSubview(row)
+            index += Self.columns
+        }
+    }
+
+    private func updateSelection() {
+        for (id, cell) in animalCells {
+            cell.isSelected = (id == selectedID)
         }
     }
 
     private func selectRow(_ id: AnimalID) {
         selectedID = id
-        for (rowID, row) in rows {
-            row.isSelected = (rowID == id)
-        }
+        updateSelection()
         updateDetail()
     }
 
@@ -337,42 +394,119 @@ final class PastureViewController: PanelContentViewController {
     }
 }
 
-// MARK: - 列表行
+// MARK: - 栏位格子
 
-private final class PastureListRowView: NSView {
-    private let animalID: AnimalID
-    private let nameLabel: NSTextField
-    private let infoLabel: NSTextField
+private final class SlotCellView: NSView {
     var onSelect: ((AnimalID) -> Void)?
     var isSelected = false {
         didSet { updateBackground() }
     }
 
-    init(animal: AnimalState, speciesName: String, qualityText: String, isAdult: Bool) {
+    private let animalID: AnimalID?
+
+    init(animal: AnimalState, avatar: NSImage?, isSick: Bool) {
         animalID = animal.id
-        nameLabel = UIBuild.label(animal.name, font: .systemFont(ofSize: 11, weight: .semibold))
-        infoLabel = UIBuild.label("\(speciesName) · \(qualityText) · \(isAdult ? "成年" : "幼崽")",
-                                  font: .systemFont(ofSize: 9.5),
-                                  color: UIStyle.secondaryText)
         super.init(frame: .zero)
+        commonSetup()
 
-        wantsLayer = true
-        layer?.cornerRadius = 5
+        let imageView = NSImageView()
+        imageView.image = avatar
+        imageView.imageScaling = .scaleProportionallyUpOrDown
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(imageView)
 
+        let nameLabel = UIBuild.label(animal.name, font: .systemFont(ofSize: 10, weight: .semibold))
+        nameLabel.alignment = .center
+        nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.translatesAutoresizingMaskIntoConstraints = false
-        infoLabel.translatesAutoresizingMaskIntoConstraints = false
         addSubview(nameLabel)
-        addSubview(infoLabel)
+
+        addSubview(sickBadge)
+        sickBadge.isHidden = !isSick
 
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 34),
-            nameLabel.topAnchor.constraint(equalTo: topAnchor, constant: 4),
-            nameLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 7),
-            nameLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -5),
-            infoLabel.topAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 0),
-            infoLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 7),
-            infoLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -5),
+            imageView.centerXAnchor.constraint(equalTo: centerXAnchor),
+            imageView.topAnchor.constraint(equalTo: topAnchor, constant: 5),
+            imageView.widthAnchor.constraint(equalToConstant: 48),
+            imageView.heightAnchor.constraint(equalToConstant: 40),
+
+            nameLabel.topAnchor.constraint(equalTo: imageView.bottomAnchor, constant: 3),
+            nameLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
+            nameLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
+
+            sickBadge.topAnchor.constraint(equalTo: topAnchor, constant: 3),
+            sickBadge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
         ])
+    }
+
+    static func empty() -> SlotCellView {
+        let cell = SlotCellView(state: .empty)
+        return cell
+    }
+
+    static func locked(priceText: String?, onTap: (() -> Void)? = nil) -> SlotCellView {
+        let cell = SlotCellView(state: .locked, isLocked: true)
+        if let onTap {
+            cell.onTapLocked = onTap
+            cell.layer?.backgroundColor = NSColor(srgbRed: 0.86, green: 0.66, blue: 0.36, alpha: 0.28).cgColor
+            let label = UIBuild.label(priceText ?? "未解锁",
+                                      font: .systemFont(ofSize: 10, weight: .medium),
+                                      color: UIStyle.primaryText)
+            label.alignment = .center
+            label.translatesAutoresizingMaskIntoConstraints = false
+            cell.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
+                label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            ])
+        }
+        return cell
+    }
+
+    private let sickBadge: NSView = {
+        let badge = NSView()
+        badge.wantsLayer = true
+        badge.layer?.backgroundColor = UIStyle.errorText.cgColor
+        badge.layer?.cornerRadius = 7
+        badge.translatesAutoresizingMaskIntoConstraints = false
+        let label = UIBuild.label("病", font: .systemFont(ofSize: 8, weight: .bold), color: .white)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        badge.addSubview(label)
+        NSLayoutConstraint.activate([
+            badge.widthAnchor.constraint(equalToConstant: 14),
+            badge.heightAnchor.constraint(equalToConstant: 14),
+            label.centerXAnchor.constraint(equalTo: badge.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: badge.centerYAnchor),
+        ])
+        return badge
+    }()
+
+    private var onTapLocked: (() -> Void)?
+
+    private init(state: SlotState, isLocked: Bool = false) {
+        animalID = nil
+        super.init(frame: .zero)
+        commonSetup()
+        if state == .empty {
+            let label = UIBuild.label("空", font: .systemFont(ofSize: 11), color: UIStyle.secondaryText)
+            label.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(label)
+            NSLayoutConstraint.activate([
+                label.centerXAnchor.constraint(equalTo: centerXAnchor),
+                label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
+        }
+    }
+
+    private enum SlotState {
+        case empty, locked
+    }
+
+    private func commonSetup() {
+        wantsLayer = true
+        layer?.cornerRadius = 6
+        layer?.borderWidth = 1
+        layer?.borderColor = UIStyle.panelBorder.cgColor
         updateBackground()
     }
 
@@ -380,12 +514,20 @@ private final class PastureListRowView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: 74, height: 74)
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
     }
 
     override func mouseDown(with event: NSEvent) {
-        onSelect?(animalID)
+        if let animalID {
+            onSelect?(animalID)
+        } else {
+            onTapLocked?()
+        }
     }
 
     private func updateBackground() {
