@@ -96,7 +96,7 @@ final class RanchScene: SKScene {
         worldRoot.addChild(grass)
         grassStrip = grass
 
-        let lamp = LampNode()
+        let lamp = LampNode(designHeight: RanchLayout.lampDesignHeight)
         addChild(lamp)
         lampNode = lamp
 
@@ -119,10 +119,7 @@ final class RanchScene: SKScene {
             let state = session.state
             presenter.sync(state: state, now: Date())
 
-            let quickFoodName = session.config.item(id: state.quickFoodID)?.name ?? "食物"
-            house?.update(wallet: state.wallet,
-                          quickFoodName: quickFoodName,
-                          quickFoodID: state.quickFoodID)
+            house?.update(quickFoodID: state.quickFoodID)
         }
         updateFollow(dt: dt)
     }
@@ -375,7 +372,8 @@ final class RanchScene: SKScene {
 
         if let lamp = lampNode {
             if isCollapsed {
-                lamp.position = CGPoint(x: size.width / 2, y: size.height * 0.35)
+                // 收起窗口与牧场条同贴屏幕底边：路灯照常贴底，位置大小与展开态一致
+                lamp.position = CGPoint(x: size.width / 2, y: 0)
             } else {
                 lamp.setScale(scale)
                 lamp.position = CGPoint(x: RanchLayout.lampWidth * scale / 2 + 2 * scale, y: 0)
@@ -432,6 +430,7 @@ final class RanchScene: SKScene {
         case "ui.house.toggle":
             house?.onToggleMenu?()
         case "ui.quickfood":
+            house?.setMenuExpanded(false)
             house?.onQuickFood?()
         case "ui.shop":
             house?.setMenuExpanded(false)

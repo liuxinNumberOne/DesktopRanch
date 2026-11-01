@@ -15,7 +15,8 @@ enum ScreenLayout {
     /// 牧场条在屏幕内的水平位置；设置面板可改成左/中/右
     static var horizontalAlignment: HorizontalAlignment = .center
     static let collapsedWidth: CGFloat = 30
-    static let collapsedHeight: CGFloat = 60
+    /// 收起窗口要装下整盏路灯（高 0.45×牧场高，150 档下最高 67.5pt，含光晕余量），不能裁顶
+    static let collapsedHeight: CGFloat = 80
 
     /// 默认放扩展屏（除主屏外的第一块），没有扩展屏时回退主屏。
     /// 不用 NSScreen.main：后者是当前焦点窗口所在屏幕，切换 App 时牧场条会乱跳。

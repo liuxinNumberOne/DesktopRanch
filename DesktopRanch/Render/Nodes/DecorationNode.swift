@@ -4,10 +4,13 @@ import GameCore
 /// 地面纯装饰：按配置的像素尺寸显示，脚底贴地，不参与点击判定。
 final class DecorationNode: SKSpriteNode {
     let decorationID: DecorationID
+    /// 装饰配置 id（fence/sign/flower），供"喜竹"之类的习性判断用
+    let itemID: String
     private let spec: GameConfig.Decoration
 
     init(decoration: DecorationState, spec: GameConfig.Decoration, displayScale: CGFloat) {
         self.decorationID = decoration.id
+        self.itemID = spec.id
         self.spec = spec
         let side = CGFloat(spec.pixels) * PixelScale.unit * displayScale
         let texture = SpriteCatalog.ui("decor_\(spec.id)")

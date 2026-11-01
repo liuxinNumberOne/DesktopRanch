@@ -146,8 +146,8 @@
     refundPercent: 50,          // 收回一件装饰返还购买价的百分之几
     items: [
       { id: "flower", name: "小花",   price: 120, pixels: 8 },
-      { id: "fence",  name: "木栅栏", price: 200, pixels: 8 },
-      { id: "sign",   name: "路牌",   price: 300, pixels: 8 },
+      { id: "fence",  name: "小竹林", price: 200, pixels: 9 },
+      { id: "sign",   name: "大竹林", price: 300, pixels: 11 },
     ],
   },
 

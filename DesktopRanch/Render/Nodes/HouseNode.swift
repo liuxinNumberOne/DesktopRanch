@@ -1,8 +1,8 @@
 import SpriteKit
 
-/// 右侧小屋 HUD：金币牌、快捷食物、展开菜单。所有可点元素都挂在 `ui.` 名字下，走统一穿透判定。
-/// 小屋贴图只有 32×22，按宽度缩放后实际约 72×50；金币/食物/展开按钮都按"房子实际高度"往上排，
-/// 不能按 112pt 的整列高度摆，否则会飘到房子上方的空白里（看起来像没有操作区）。
+/// 右侧小屋 HUD：房子本体即菜单开关，点击向左弹出快捷食物/商店/牧场/设置四个图标按钮。
+/// 贴图设计高 84pt（0.7×牧场基准高），按宽高比宽约 127pt。
+/// 金币数字不在此展示（商店面板内有）。所有可点元素都挂在 `ui.` 名字下，走统一穿透判定。
 final class HouseNode: SKNode {
     var onToggleMenu: (() -> Void)?
     var onQuickFood: (() -> Void)?
@@ -11,21 +11,19 @@ final class HouseNode: SKNode {
     var onSettings: (() -> Void)?
 
     private let background: SKSpriteNode
-    private let coinPlate: SKSpriteNode
-    private let coinLabel = SKLabelNode(fontNamed: "Menlo-Bold")
-    private let foodButton: SKSpriteNode
-    private let foodLabel = SKLabelNode(fontNamed: "PingFang SC")
-    private let foodIcon = SKSpriteNode()
-    private let toggleLabel = SKLabelNode(fontNamed: "Menlo-Bold")
     private var menuButtons: [SKNode] = []
     private var isMenuExpanded = false
+    private var currentQuickFoodID = ""
+    private weak var quickFoodIcon: SKSpriteNode?
+    private weak var quickFoodFallback: SKLabelNode?
 
     private(set) var houseSize: CGSize
-    /// 房子贴图画出来的实际高度，HUD 以它为基准往上排
+    /// 房子贴图画出来的实际高度
     private let houseTopY: CGFloat
-    private var coinY: CGFloat { houseTopY + 11 }
-    private var foodY: CGFloat { houseTopY + 32 }
-    private var toggleY: CGFloat { houseTopY + 53 }
+    /// 菜单按钮边长
+    private let menuButtonSize: CGFloat = 22
+    /// 菜单弹出高度：按钮顶边与房子顶边对齐
+    private var menuY: CGFloat { houseTopY - menuButtonSize / 2 }
 
     init(size: CGSize) {
         houseSize = size
@@ -46,63 +44,14 @@ final class HouseNode: SKNode {
             background.position = .zero
             houseTopY = size.height
         }
-        coinPlate = SKSpriteNode(color: NSColor(calibratedRed: 0.20, green: 0.15, blue: 0.10, alpha: 0.82),
-                                 size: CGSize(width: size.width - 6, height: 18))
-        foodButton = SKSpriteNode(color: NSColor(calibratedRed: 0.45, green: 0.34, blue: 0.22, alpha: 0.92),
-                                  size: CGSize(width: size.width - 6, height: 20))
         super.init()
         name = "ui.house"
         zPosition = 100
 
-        background.name = "ui.house.background"
+        background.name = "ui.house.toggle"
         addChild(background)
 
-        coinPlate.name = "ui"
-        coinPlate.position = CGPoint(x: size.width / 2, y: coinY)
-        addChild(coinPlate)
-
-        coinLabel.fontSize = 10
-        coinLabel.fontColor = NSColor(calibratedWhite: 0.98, alpha: 1)
-        coinLabel.verticalAlignmentMode = .center
-        coinLabel.horizontalAlignmentMode = .center
-        coinLabel.position = CGPoint(x: size.width / 2, y: coinY)
-        coinLabel.name = "ui"
-        addChild(coinLabel)
-
-        foodButton.name = "ui.quickfood"
-        foodButton.position = CGPoint(x: size.width / 2, y: foodY)
-        addChild(foodButton)
-
-        foodIcon.size = CGSize(width: 12, height: 12)
-        foodIcon.position = CGPoint(x: size.width / 2 - 18, y: foodY)
-        foodIcon.name = "ui.quickfood"
-        foodIcon.isHidden = true
-        addChild(foodIcon)
-
-        foodLabel.fontSize = 9
-        foodLabel.fontColor = NSColor(calibratedWhite: 0.98, alpha: 1)
-        foodLabel.verticalAlignmentMode = .center
-        foodLabel.horizontalAlignmentMode = .center
-        foodLabel.position = CGPoint(x: size.width / 2 + 4, y: foodY)
-        foodLabel.name = "ui.quickfood"
-        addChild(foodLabel)
-
-        // 展开按钮给个深色圆底，否则白色小箭头贴在壁纸上很难发现
-        let toggleBack = SKSpriteNode(color: NSColor(calibratedRed: 0.24, green: 0.18, blue: 0.12, alpha: 0.85),
-                                      size: CGSize(width: 20, height: 20))
-        toggleBack.name = "ui.house.toggle"
-        toggleBack.position = CGPoint(x: size.width - 11, y: toggleY)
-        addChild(toggleBack)
-
-        toggleLabel.fontSize = 13
-        toggleLabel.fontColor = NSColor(calibratedWhite: 0.98, alpha: 1)
-        toggleLabel.verticalAlignmentMode = .center
-        toggleLabel.horizontalAlignmentMode = .center
-        toggleLabel.position = CGPoint(x: size.width - 11, y: toggleY)
-        toggleLabel.name = "ui.house.toggle"
-        addChild(toggleLabel)
-
-        menuButtons = makeMenuButtons(houseSize: size)
+        menuButtons = makeMenuButtons()
         menuButtons.forEach {
             $0.isHidden = true
             addChild($0)
@@ -114,22 +63,21 @@ final class HouseNode: SKNode {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func update(wallet: Int, quickFoodName: String, quickFoodID: String) {
-        coinLabel.text = "💰 \(wallet)"
-        foodLabel.text = quickFoodName
+    func update(quickFoodID: String) {
+        guard quickFoodID != currentQuickFoodID else { return }
+        currentQuickFoodID = quickFoodID
         if let texture = SpriteCatalog.food(itemID: quickFoodID) {
-            foodIcon.texture = texture
-            foodIcon.isHidden = false
-            foodLabel.position = CGPoint(x: houseSize.width / 2 + 6, y: foodY)
+            quickFoodIcon?.texture = texture
+            quickFoodIcon?.isHidden = false
+            quickFoodFallback?.isHidden = true
         } else {
-            foodIcon.isHidden = true
-            foodLabel.position = CGPoint(x: houseSize.width / 2, y: foodY)
+            quickFoodIcon?.isHidden = true
+            quickFoodFallback?.isHidden = false
         }
     }
 
     func setMenuExpanded(_ expanded: Bool, autoCollapseAfter seconds: TimeInterval = 5) {
         isMenuExpanded = expanded
-        toggleLabel.text = expanded ? "◂" : "▸"
         menuButtons.forEach { $0.isHidden = !expanded }
         removeAction(forKey: "autoCollapse")
         guard expanded else { return }
@@ -141,9 +89,10 @@ final class HouseNode: SKNode {
 
     var menuExpanded: Bool { isMenuExpanded }
 
-    private func makeMenuButtons(houseSize: CGSize) -> [SKNode] {
+    private func makeMenuButtons() -> [SKNode] {
         var buttons: [SKNode] = []
         let items: [(name: String, title: String, icon: String)] = [
+            ("ui.quickfood", "🍲", ""),
             ("ui.shop", "🛒", "icon_shop"),
             ("ui.pasture", "🐾", "icon_pasture"),
             ("ui.settings", "⚙️", "icon_settings"),
@@ -151,14 +100,32 @@ final class HouseNode: SKNode {
         for (index, item) in items.enumerated() {
             let container = SKNode()
             container.name = item.name
-            container.position = CGPoint(x: -16 - CGFloat(index) * 26, y: foodY)
+            container.position = CGPoint(x: -16 - CGFloat(index) * 26, y: menuY)
 
             let background = SKSpriteNode(color: NSColor(calibratedRed: 0.24, green: 0.18, blue: 0.12, alpha: 0.85),
-                                          size: CGSize(width: 22, height: 22))
+                                          size: CGSize(width: menuButtonSize, height: menuButtonSize))
             background.name = item.name
             container.addChild(background)
 
-            if let texture = SpriteCatalog.ui(item.icon) {
+            if item.name == "ui.quickfood" {
+                let icon = SKSpriteNode()
+                icon.size = CGSize(width: 14, height: 14)
+                icon.name = item.name
+                icon.isHidden = true
+                container.addChild(icon)
+                quickFoodIcon = icon
+
+                // 食物贴图缺失时回退 emoji
+                let label = SKLabelNode(fontNamed: "AppleColorEmoji")
+                label.text = item.title
+                label.fontSize = 14
+                label.verticalAlignmentMode = .center
+                label.horizontalAlignmentMode = .center
+                label.name = item.name
+                label.isHidden = true
+                container.addChild(label)
+                quickFoodFallback = label
+            } else if let texture = SpriteCatalog.ui(item.icon) {
                 let icon = SKSpriteNode(texture: texture)
                 icon.size = CGSize(width: 14, height: 14)
                 icon.name = item.name

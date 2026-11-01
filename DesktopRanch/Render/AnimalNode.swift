@@ -14,6 +14,7 @@ final class AnimalNode: SKSpriteNode {
     }
 
     let animalID: AnimalID
+    let speciesID: String
     private let species: GameConfig.Animal
     /// 彩色（5 星）动物：贴图优先取 `<species>_..._<frame>_rainbow` 变体（ARCHITECTURE 7.x）
     private let isRainbow: Bool
@@ -41,6 +42,10 @@ final class AnimalNode: SKSpriteNode {
     private var hasArrivedAtFood = false
     /// 设置里的"动物大小"：1 = 大、0.75 = 中、0.5 = 小（面积 1/4）
     private var displayScale: CGFloat = 1
+    /// 竹林装饰的 x 坐标（场景坐标），由 WorldPresenter 注入；空数组表示场上没有竹林
+    var bambooXs: () -> [CGFloat] = { [] }
+    /// 胆小（史莱姆）：返回正在碰到自己的其他物种动物的 x 坐标，没有则 nil；由 WorldPresenter 注入
+    var touchingThreat: () -> CGFloat? = { nil }
 
     /// 飞鸟类移动时飞到牧场条顶部（留 6pt 防止翅膀被窗口裁掉）；待机/睡觉落回地面。
     private static let flyTopMargin: CGFloat = 6
@@ -134,6 +139,7 @@ final class AnimalNode: SKSpriteNode {
          startPosition: CGPoint,
          displayScale: CGFloat = 1) {
         self.animalID = animal.id
+        self.speciesID = species.id
         self.species = species
         self.isAdult = isAdult
         self.displayScale = displayScale
@@ -224,6 +230,11 @@ final class AnimalNode: SKSpriteNode {
     func tick(dt: TimeInterval) {
         guard !isBeingManaged else { return }
         if case .eating = behavior { return }
+        // 胆小（史莱姆）：被别的动物碰到就跳开躲开
+        if species.id == "slime", let threatX = touchingThreat() {
+            flee(from: threatX)
+            return
+        }
         advanceIdle(dt: dt)
     }
 
@@ -340,7 +351,7 @@ final class AnimalNode: SKSpriteNode {
             // 由移动动作完成时切回 idle
             if action(forKey: "move") == nil {
                 stopMotionExtras()
-                setBehavior(.idle(2))
+                setBehavior(.idle(postWanderIdle))
             }
         case let .playing(remaining):
             let left = remaining - dt
@@ -363,6 +374,15 @@ final class AnimalNode: SKSpriteNode {
     }
 
     private func chooseNextBehavior() {
+        // 飞行类恋空：95% 直接再次起飞，落地歇脚仅占 5%；生病只降速，不改变恋空习性
+        if species.movement == .fly {
+            if Double.random(in: 0..<1) < 0.95 {
+                startWandering()
+            } else {
+                startResting()
+            }
+            return
+        }
         let roll = Double.random(in: 0..<1)
         // 生病时闲逛概率从 60% 减半到 30%，睡觉概率保持 15%。
         let wanderChance = isSick ? 0.3 : 0.6
@@ -399,6 +419,13 @@ final class AnimalNode: SKSpriteNode {
         case walk, crawl, roll
     }
 
+    /// 胆小（史莱姆）：被其他物种碰到就朝远离方向跳开一段；同类不吓史莱姆
+    private func flee(from threatX: CGFloat) {
+        guard action(forKey: "move") == nil else { return }
+        let dir: CGFloat = position.x >= threatX ? 1 : -1
+        startWandering(forcedTarget: position.x + dir * CGFloat.random(in: 44...88))
+    }
+
     /// 行走方式：两脚走 / 四肢快爬 / 缓慢滚动一周，随机；没有对应帧时回退
     private func chooseLocomotion() -> Locomotion {
         if hasRollFrames {
@@ -411,11 +438,27 @@ final class AnimalNode: SKSpriteNode {
         return .walk
     }
 
-    private func startWandering() {
-        let targetX = CGFloat.random(in: max(bounds.minX, bounds.minX + size.width / 2)...max(bounds.maxX - size.width / 2, bounds.minX + size.width / 2))
+    /// 一次闲逛结束后的落地歇脚时长：飞行类恋空，触地即走
+    private var postWanderIdle: TimeInterval {
+        species.movement == .fly ? TimeInterval.random(in: 0.3...0.8) : TimeInterval.random(in: 2...5)
+    }
+
+    private func startWandering(forcedTarget: CGFloat? = nil) {
+        let range = max(bounds.minX, bounds.minX + size.width / 2)...max(bounds.maxX - size.width / 2, bounds.minX + size.width / 2)
+        // 喜竹（大熊猫）：场上有竹林时 60% 逛到竹林旁，坐下吃竹子（play2）
+        let bamboo = species.id == "panda" ? bambooXs() : []
+        var targetX: CGFloat
+        if let forcedTarget {
+            targetX = forcedTarget
+        } else if !bamboo.isEmpty, Double.random(in: 0..<1) < 0.6 {
+            targetX = (bamboo.randomElement() ?? position.x) + CGFloat.random(in: -36...36)
+        } else {
+            targetX = CGFloat.random(in: range)
+        }
+        targetX = min(max(targetX, range.lowerBound), range.upperBound)
         let distance = abs(targetX - position.x)
         guard distance > 1 else {
-            setBehavior(.idle(2))
+            setBehavior(.idle(postWanderIdle))
             return
         }
         alpha = 1
@@ -442,7 +485,7 @@ final class AnimalNode: SKSpriteNode {
         let arrive = SKAction.run { [weak self] in
             self?.isActuallyMoving = false
             self?.stopMotionExtras(animated: true)
-            self?.setBehavior(.idle(TimeInterval.random(in: 2...5)))
+            self?.setBehavior(.idle(self?.postWanderIdle ?? 2))
         }
         // 飞鸟类沿 45° 斜线起降；其余动物仍走地面（跳跃/弹跳类由 motionExtras 补上下动作）。
         if species.movement == .fly, let flight = flightAction(toX: targetX, speed: speed) {

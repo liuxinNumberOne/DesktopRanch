@@ -5,8 +5,8 @@ import os
 /// 牧场窗口的用户偏好（M2 只在本次运行内生效；M4 再落 UserDefaults）。
 struct WindowSettings: Equatable {
     var isPinned = true
-    /// 牧场条高度（小 100 / 中 120 / 大 150），默认小
-    var stripHeight: CGFloat = 100
+    /// 牧场条高度（小 100 / 中 120 / 大 150），默认中
+    var stripHeight: CGFloat = 120
     /// nil = 自动（有扩展屏用扩展屏，否则主屏）
     var manualScreenIndex: Int?
     /// 牧场条宽度占屏幕可见宽度的百分比；设置面板可改成 50/75/100

@@ -110,12 +110,15 @@ final class WorldPresenter {
         updateBees(dt: dt)
     }
 
-    /// 蜜蜂数量跟随蜂巢等级；有地面金币时优先飞向金币
+    /// 蜜蜂数量跟随蜂巢等级；有地面金币时优先飞向金币，有花朵装饰时按概率探花/落花
     private func updateBees(dt: TimeInterval) {
         guard !beeNodes.isEmpty else { return }
         let coinPoint = firstCoinPosition()
+        let flowerPoints = decorationNodes.values
+            .filter { $0.itemID == "flower" }
+            .map { CGPoint(x: $0.position.x, y: $0.position.y + $0.size.height) }
         for bee in beeNodes {
-            bee.update(dt: dt, coinPoint: coinPoint)
+            bee.update(dt: dt, coinPoint: coinPoint, flowerPoints: flowerPoints)
         }
     }
 
@@ -148,6 +151,24 @@ final class WorldPresenter {
                                   isAdult: adult,
                                   startPosition: startPosition,
                                   displayScale: animalScale)
+                // 喜竹（大熊猫）：注入竹林装饰的实时 x 坐标
+                node.bambooXs = { [weak self] in
+                    self?.decorationNodes.values
+                        .filter { $0.itemID == "fence" || $0.itemID == "sign" }
+                        .map(\.position.x) ?? []
+                }
+                // 胆小（史莱姆）：注入"正在碰到自己的其他物种动物"检测（包围盒各外扩 4pt 视为碰到）
+                node.touchingThreat = { [weak self, weak node] in
+                    guard let self, let node else { return nil }
+                    let hitbox = node.frame.insetBy(dx: -4, dy: -4)
+                    for other in self.animalNodes.values where other !== node {
+                        guard other.speciesID != "slime" else { continue }
+                        if other.frame.insetBy(dx: -4, dy: -4).intersects(hitbox) {
+                            return other.position.x
+                        }
+                    }
+                    return nil
+                }
                 node.layout(groundY: groundY, bounds: bounds)
                 animalNodes[animal.id] = node
                 scene.worldRoot.addChild(node)
@@ -195,15 +216,16 @@ final class WorldPresenter {
             placedFacilityIDs.remove("broom")
         }
 
-        // 布谷屋与蜂巢：缩小一半、可拖动
+        // 布谷屋与蜂巢：可拖动；蜂巢（枯树挂蜂巢）与布谷屋放大一倍，扫帚单独走 0.8 倍
         let size = CGFloat(16) * PixelScale.unit * 0.5
+        let displaySize: (String) -> CGFloat = { $0 == "beehive" || $0 == "cuckoo" ? size * 2 : size }
         var staticIndex = 0
         for id in owned where id != "broom" {
             let node: FacilityNode
             if let existing = facilityNodes[id] {
                 node = existing
             } else {
-                node = FacilityNode(facilityID: id, displaySize: size, isDraggable: true)
+                node = FacilityNode(facilityID: id, displaySize: displaySize(id), isDraggable: true)
                 facilityNodes[id] = node
                 scene.worldRoot.addChild(node)
             }
@@ -220,9 +242,9 @@ final class WorldPresenter {
 
         syncBees(state: state, bounds: bounds, groundY: groundY)
 
-        // 魔法扫帚：走动打扫的表现层节点
+        // 魔法扫帚：走动打扫的表现层节点（0.8 倍避免比蜂巢/布谷屋抢眼）
         if owned.contains("broom") {
-            let height = CGFloat(26) * PixelScale.unit * 0.5
+            let height = CGFloat(26) * PixelScale.unit * 0.5 * 0.8
             if broomNode == nil {
                 let broom = BroomNode(height: height)
                 broomNode = broom
@@ -287,8 +309,8 @@ final class WorldPresenter {
             beeNodes.removeLast().removeFromParent()
         }
 
-        // 蜜蜂只有上一版 1/4 大小
-        let size = CGFloat(7) * PixelScale.unit / 4
+        // 蜜蜂只有上一版一半大小
+        let size = CGFloat(7) * PixelScale.unit / 2
         let altitude = (groundY + 26)...(groundY + max(scene.size.height * 0.55, 40))
         while beeNodes.count < desired {
             let bee = BeeNode(size: size)
