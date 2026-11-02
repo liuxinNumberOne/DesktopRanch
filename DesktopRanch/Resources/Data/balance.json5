@@ -73,7 +73,7 @@
     { id: "whale",  name: "鲸鱼",   enabled: true,  price: 16000, growthMinutes: 480, coinAmount: 520,  coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [8, 12], movement: "fly",    pixels: { adult: 18, baby: 13 }, art: "smooth",
       habits: "在空中慢速游动，每次飞行的速度与高度都随机。" },
     { id: "turtle", name: "乌龟",   enabled: true,  price: 888,   growthMinutes: 120, coinAmount: 60,   coinEverySeconds: 30, bagPayouts: 10, poopEveryMinutes: [8, 12], movement: "crawl",  pixels: { adult: 16, baby: 11 }, art: "smooth",
-      habits: "极慢，走路全牧场垫底，但胜在省心。" },
+      habits: "不喜动——一半时间趴着不动，两成时间慢吞吞四处挪；喜欢史莱姆，剩下三成时间会追着最近的史莱姆走。" },
   ],
 
   // ======================== 饱腹 ========================

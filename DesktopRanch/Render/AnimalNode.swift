@@ -8,6 +8,7 @@ final class AnimalNode: SKSpriteNode {
         case idle(TimeInterval)
         case sleeping(TimeInterval)
         case wandering
+        case chasing
         case eating
         case playing(TimeInterval)
         case rolling(TimeInterval)
@@ -20,6 +21,8 @@ final class AnimalNode: SKSpriteNode {
     private let isRainbow: Bool
     private(set) var isAdult: Bool
     private var behavior: Behavior = .idle(2)
+    /// 追史莱姆（乌龟）剩余时长；每帧递减，到 0 重新决策
+    private var chaseRemaining: TimeInterval = 0
     private var facing: CGFloat = 1
     private var groundY: CGFloat = 0
     private var bounds: CGRect = .zero
@@ -44,6 +47,8 @@ final class AnimalNode: SKSpriteNode {
     private var displayScale: CGFloat = 1
     /// 竹林装饰的 x 坐标（场景坐标），由 WorldPresenter 注入；空数组表示场上没有竹林
     var bambooXs: () -> [CGFloat] = { [] }
+    /// 场上所有史莱姆的 x 坐标（场景坐标），由 WorldPresenter 注入；乌龟"喜史莱姆"用它找最近的一只
+    var slimeXs: () -> [CGFloat] = { [] }
     /// 胆小（史莱姆）：返回正在碰到自己的其他物种动物的 x 坐标，没有则 nil；由 WorldPresenter 注入
     var touchingThreat: () -> CGFloat? = { nil }
 
@@ -65,7 +70,7 @@ final class AnimalNode: SKSpriteNode {
     private var isMovingBehavior: Bool {
         if isBeingManaged { return isActuallyMoving }
         switch behavior {
-        case .wandering: return true
+        case .wandering, .chasing: return true
         case .eating: return !hasArrivedAtFood
         case .idle, .sleeping, .playing, .rolling: return false
         }
@@ -353,6 +358,16 @@ final class AnimalNode: SKSpriteNode {
                 stopMotionExtras()
                 setBehavior(.idle(postWanderIdle))
             }
+        case .chasing:
+            let left = chaseRemaining - dt
+            if left > 0, let target = nearestSlimeX() {
+                chaseRemaining = left
+                moveToward(targetX: target, dt: dt)
+            } else {
+                isActuallyMoving = false
+                stopMotionExtras()
+                setBehavior(.idle(postWanderIdle))
+            }
         case let .playing(remaining):
             let left = remaining - dt
             if left > 0 {
@@ -383,6 +398,11 @@ final class AnimalNode: SKSpriteNode {
             }
             return
         }
+        // 乌龟不喜动但喜欢史莱姆：先 15% 睡觉，其余 85% 按 50% 静止 / 20% 无目标移动 / 30% 追最近的史莱姆
+        if species.id == "turtle" {
+            chooseTurtleBehavior()
+            return
+        }
         let roll = Double.random(in: 0..<1)
         // 生病时闲逛概率从 60% 减半到 30%，睡觉概率保持 15%。
         let wanderChance = isSick ? 0.3 : 0.6
@@ -394,6 +414,62 @@ final class AnimalNode: SKSpriteNode {
         } else {
             startResting()
         }
+    }
+
+    /// 乌龟专属决策：15% 睡觉；剩下 85% 重新归一化为 50% 静止 / 20% 无目标移动 / 30% 追最近的史莱姆
+    private func chooseTurtleBehavior() {
+        let roll = Double.random(in: 0..<1)
+        if canSleep, roll < 0.15 {
+            alpha = 0.6
+            setBehavior(.sleeping(TimeInterval.random(in: 20...60)))
+            return
+        }
+        let share = (roll - 0.15) / 0.85
+        if share < 0.5 {
+            setBehavior(.idle(TimeInterval.random(in: 2...5)))
+        } else if share < 0.7 {
+            startWandering()
+        } else if nearestSlimeX() != nil {
+            startChasing()
+        } else {
+            // 场上没有史莱姆：30% 追史莱姆退化为无目标移动（与大熊猫"无竹林时正常随机"同口径）
+            startWandering()
+        }
+    }
+
+    /// 场上最近的史莱姆 x；没有史莱姆时为 nil
+    private func nearestSlimeX() -> CGFloat? {
+        slimeXs().min { abs($0 - position.x) < abs($1 - position.x) }
+    }
+
+    /// 喜欢史莱姆（乌龟）：追着最近的史莱姆缓慢移动 8~16s，结束后重新决策。
+    /// 速度仍走极慢档，所以史莱姆撒欢时乌龟只在后面慢慢跟。
+    private func startChasing() {
+        guard nearestSlimeX() != nil else {
+            startWandering()
+            return
+        }
+        alpha = 1
+        chaseRemaining = TimeInterval.random(in: 8...16)
+        isActuallyMoving = true
+        setBehavior(.chasing)
+    }
+
+    /// 追史莱姆时逐帧朝目标靠拢；用 dt 而不是 SKAction，才能一直跟着史莱姆的实时位置
+    private func moveToward(targetX: CGFloat, dt: TimeInterval) {
+        let range = movementRange
+        let clamped = min(max(targetX, range.lowerBound), range.upperBound)
+        let dx = clamped - position.x
+        // 追到身边就停下待机；否则会挂着走路帧原地踏步
+        guard abs(dx) > 0.5 else {
+            playAnim("idle", timePerFrame: 0.4)
+            return
+        }
+        playAnim("walk", timePerFrame: movementTimePerFrame(0.14))
+        let step = min(abs(dx), movementSpeed() * CGFloat(dt))
+        position.x += dx > 0 ? step : -step
+        facing = dx > 0 ? 1 : -1
+        xScale = facing
     }
 
     /// 静止：大熊猫在待机 / 吃竹子 / 挥手玩耍之间随机；其他动物只有待机
@@ -443,8 +519,15 @@ final class AnimalNode: SKSpriteNode {
         species.movement == .fly ? TimeInterval.random(in: 0.3...0.8) : TimeInterval.random(in: 2...5)
     }
 
+    /// 活动区内允许的脚底中心 x 范围（扣除贴图半宽，贴边不越界）
+    private var movementRange: ClosedRange<CGFloat> {
+        let lower = max(bounds.minX, bounds.minX + size.width / 2)
+        let upper = max(bounds.maxX - size.width / 2, lower)
+        return lower...upper
+    }
+
     private func startWandering(forcedTarget: CGFloat? = nil) {
-        let range = max(bounds.minX, bounds.minX + size.width / 2)...max(bounds.maxX - size.width / 2, bounds.minX + size.width / 2)
+        let range = movementRange
         // 喜竹（大熊猫）：场上有竹林时 60% 逛到竹林旁，坐下吃竹子（play2）
         let bamboo = species.id == "panda" ? bambooXs() : []
         var targetX: CGFloat
@@ -568,6 +651,7 @@ final class AnimalNode: SKSpriteNode {
         }
         behavior = next
         hasArrivedAtFood = false
+        if case .chasing = next {} else { chaseRemaining = 0 }
         if case .playing = next {} else { stopPlayBounce() }
         switch next {
         case .idle:
@@ -587,6 +671,9 @@ final class AnimalNode: SKSpriteNode {
             default: fps = movementTimePerFrame(0.14)
             }
             playAnim(walkAnim, timePerFrame: fps)
+        case .chasing:
+            stopSleepBreath()
+            playAnim("walk", timePerFrame: movementTimePerFrame(0.14))
         case .eating:
             stopSleepBreath()
             playAnim(travelAnim, timePerFrame: 0.12)

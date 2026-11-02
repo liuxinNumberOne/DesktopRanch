@@ -157,6 +157,12 @@ final class WorldPresenter {
                         .filter { $0.itemID == "fence" || $0.itemID == "sign" }
                         .map(\.position.x) ?? []
                 }
+                // 喜史莱姆（乌龟）：注入所有史莱姆的实时 x，好追最近的史莱姆
+                node.slimeXs = { [weak self] in
+                    self?.animalNodes.values
+                        .filter { $0.speciesID == "slime" }
+                        .map(\.position.x) ?? []
+                }
                 // 胆小（史莱姆）：注入"正在碰到自己的其他物种动物"检测（包围盒各外扩 4pt 视为碰到）
                 node.touchingThreat = { [weak self, weak node] in
                     guard let self, let node else { return nil }
