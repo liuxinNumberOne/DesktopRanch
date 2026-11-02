@@ -144,8 +144,8 @@
       // 金钱蜂巢：每隔 intervalSeconds 收取一次钱袋已满的动物，并派出蜜蜂捡地面金币；
       // beeCounts 是各等级放出的蜜蜂数（数组按等级 Lv1..Lv5，与 intervalSeconds 等长）
       { id: "beehive", name: "金钱蜂巢", price: 800,  intervalSeconds: [60, 50, 40, 30, 20], beeCounts: [1, 3, 6, 10, 15] },
-      // 魔法扫帚：每隔 intervalSeconds 自动清一坨便便
-      { id: "broom",   name: "魔法扫帚", price: 1500, intervalSeconds: [60, 50, 40, 30, 20] },
+      // 魔法扫帚：每隔 intervalSeconds 自动清一坨便便（满级 Lv5 每 1 秒一坨，2026-11-02 用户指定）
+      { id: "broom",   name: "魔法扫帚", price: 1500, intervalSeconds: [60, 50, 40, 30, 1] },
       // 布谷屋：每隔 intervalSeconds 检查一次，发现有饱腹 < feedBelow 的动物时，
       // 给每种已解锁食物各撒 1~feedPerFoodMax(等级) 个在地上（自动扣钱，买不起的种类跳过）；
       // 间隔与每样上限都随等级递减（数组按等级 Lv1..Lv5，与 intervalSeconds 等长）
