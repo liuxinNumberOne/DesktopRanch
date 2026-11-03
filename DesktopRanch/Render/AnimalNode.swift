@@ -118,9 +118,9 @@ final class AnimalNode: SKSpriteNode {
         }
     }
 
-    /// 移动贴图的帧间隔：鲸鱼慢速游动时尾巴扇动频率减半（帧间隔 ×2）；纯表现参数。
+    /// 移动贴图的帧间隔：鲸鱼慢速游动、羊驼/大熊猫慢速档，位移变慢时迈步/扇翅同步放慢，免得脚下打滑；纯表现参数。
     private func movementTimePerFrame(_ base: TimeInterval) -> TimeInterval {
-        base * (species.id == "whale" ? 2 : 1)
+        base * (species.id == "whale" || species.movement == .slow ? 2 : 1)
     }
 
     private var hoverOffset: CGFloat {
@@ -301,7 +301,8 @@ final class AnimalNode: SKSpriteNode {
         playAnim(isActuallyMoving ? travelAnim : "idle", timePerFrame: isActuallyMoving ? movementTimePerFrame(0.12) : 0.4)
         guard isActuallyMoving else { return }
 
-        let maxSpeed = movementSpeed() * 2.5
+        // 跟随要贴手：慢速档（羊驼/大熊猫）单独补一倍，否则跟不上鼠标
+        let maxSpeed = movementSpeed() * (species.movement == .slow ? 5 : 2.5)
         let step = min(abs(dx), maxSpeed * CGFloat(dt))
         position.x += dx > 0 ? step : -step
         facing = dx > 0 ? 1 : -1
@@ -631,7 +632,7 @@ final class AnimalNode: SKSpriteNode {
 
     /// 行走方式之一：抱团缓慢滚动一周，滚完停下
     private func startRolling() {
-        let duration: TimeInterval = 1.2
+        let duration: TimeInterval = 2.4
         let dir: CGFloat = facing >= 0 ? 1 : -1
         let travel = min(size.width * 1.6, 70) * dir
         let targetX = min(max(position.x + travel, bounds.minX + size.width / 2),
@@ -975,7 +976,7 @@ final class AnimalNode: SKSpriteNode {
         case .hop: return 50
         case .fly: return 45
         case .bounce: return 55
-        case .slow: return 20
+        case .slow: return 10
         case .crawl: return 10
         }
     }
