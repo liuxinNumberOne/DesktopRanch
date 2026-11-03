@@ -24,6 +24,7 @@ enum GameUIRequest: Equatable {
     case showShop
     case showPasture(selecting: AnimalID?)
     case showSettings
+    /// 仅调试菜单"模拟离线"用：正式路径（启动/唤醒/tick 兜底）一律不弹（2026-11-03 用户决定）
     case welcomeBack(OfflineSummary)
     /// 点击小屋：弹窗已开则关、未开则开（开关语义由 FloatingPanelController 落实）
     case togglePanel
@@ -119,10 +120,8 @@ final class GameSession {
         if isDirty {
             saveNow()
         }
-        if let summary = pendingOfflineSummary {
-            pendingOfflineSummary = nil
-            onUIRequest?(.welcomeBack(summary))
-        }
+        // 启动时的离线收益已由 AppDelegate 记日志；不再自动弹"欢迎回来"（2026-11-03 用户决定）
+        pendingOfflineSummary = nil
         attachTimer()
     }
 
@@ -198,10 +197,7 @@ final class GameSession {
         isDirty = true
         stateRevision &+= 1
         broadcast(events)
-        if let summary = pendingOfflineSummary {
-            pendingOfflineSummary = nil
-            onUIRequest?(.welcomeBack(summary))
-        }
+        logAndClearOfflineSummary()
         attachTimer()
     }
 
@@ -240,6 +236,7 @@ final class GameSession {
         isDirty = true
         stateRevision &+= 1
         broadcast(events)
+        // 调试菜单需要即时反馈，故保留弹窗
         if let summary = pendingOfflineSummary {
             pendingOfflineSummary = nil
             onUIRequest?(.welcomeBack(summary))
@@ -249,6 +246,13 @@ final class GameSession {
     #endif
 
     // MARK: - 内部
+
+    /// 离线结算只记日志、不打扰（2026-11-03 用户决定：欢迎回来弹窗一律不弹）。须在 broadcast 之后调用。
+    private func logAndClearOfflineSummary() {
+        guard let summary = pendingOfflineSummary else { return }
+        pendingOfflineSummary = nil
+        Self.logger.info("离线结算：离开 \(Int(summary.awaySeconds / 60)) 分钟，收益 \(summary.coinsEarned) 金币，成年 \(summary.grownUpAnimalIDs.count) 只")
+    }
 
     private func attachTimer() {
         guard tickTimer == nil else { return }
@@ -267,10 +271,6 @@ final class GameSession {
             // 休眠/挂起通知漏掉时兜底：大间隔按离线口径结算，避免在线全速补算
             Self.logger.info("tick 间隔 \(Int(gap))s 超过离线阈值，按离线结算")
             events = engine.settleOffline(now: now)
-            if let summary = pendingOfflineSummary {
-                pendingOfflineSummary = nil
-                onUIRequest?(.welcomeBack(summary))
-            }
         } else {
             events = engine.tick(now: now)
         }
@@ -278,6 +278,7 @@ final class GameSession {
         stateRevision &+= 1
         broadcast(events)
         onStateChanged?(engine.state)
+        logAndClearOfflineSummary()
 
         if clock().timeIntervalSince(lastAutosaveAt) >= 30 {
             saveNow()

@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let session = try GameSession(config: loaded.config, saveStore: saveStore)
             self.session = session
 
-            // 必须先建面板再 start()：start 会触发启动时的 welcomeBack
+            // 面板接线在 start() 之前：启动后的任何 UI 请求都要有落点（启动时的离线收益只记日志，不再弹窗）
             let floating = FloatingPanelController(session: session)
             floatingPanelController = floating
             session.onUIRequest = { [weak floating] request in
