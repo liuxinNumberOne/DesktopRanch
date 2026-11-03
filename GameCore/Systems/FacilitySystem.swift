@@ -111,10 +111,11 @@ public enum FacilitySystem {
                                 random: RandomSource) -> [GameEvent] {
         switch spec.id {
         case "beehive":
-            var collected = collectFullBags(config: config, state: &state)
+            let bees = spec.beeCount(level: level)
+            var collected = collectFullBags(config: config, state: &state, limit: bees)
             collected += collectGroundCoins(config: config,
                                             state: &state,
-                                            limit: spec.beeCount(level: level),
+                                            limit: bees,
                                             now: now)
             return collected
         case "broom": return sweepOnePoop(config: config, state: &state)
@@ -128,10 +129,15 @@ public enum FacilitySystem {
         }
     }
 
-    /// 金钱蜂巢：把"钱袋已满"的动物一次性收进钱包
-    private static func collectFullBags(config: GameConfig, state: inout GameState) -> [GameEvent] {
+    /// 金钱蜂巢：每只蜜蜂收一只"钱袋已满"的动物，一次最多 `limit` 只（按动物顺序，保证确定性）
+    private static func collectFullBags(config: GameConfig,
+                                       state: inout GameState,
+                                       limit: Int) -> [GameEvent] {
+        guard limit > 0 else { return [] }
         var events: [GameEvent] = []
+        var collected = 0
         for index in state.animals.indices {
+            guard collected < limit else { break }
             let capacity = ProductionSystem.bagCapacity(config: config, animal: state.animals[index])
             guard capacity > 0, state.animals[index].storedCoins >= capacity else { continue }
             let amount = state.animals[index].storedCoins
@@ -140,6 +146,7 @@ public enum FacilitySystem {
             state.lifetimeEarned += amount
             events.append(.walletChanged)
             events.append(.animalStatusChanged(state.animals[index].id))
+            collected += 1
         }
         return events
     }

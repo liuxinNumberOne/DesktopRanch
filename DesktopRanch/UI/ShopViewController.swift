@@ -885,7 +885,7 @@ private final class ShopFacilityRowView: NSView {
     private func effectSuffix(level: Int) -> String {
         switch spec.id {
         case "beehive":
-            return "自动收取钱袋已满的动物"
+            return "派 \(spec.beeCount(level: level)) 只蜜蜂，各收 1 只满袋动物并捡 1 枚金币"
         case "broom":
             return "自动清理一坨便便"
         case "cuckoo":

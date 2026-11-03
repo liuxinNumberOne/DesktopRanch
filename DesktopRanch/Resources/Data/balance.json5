@@ -141,9 +141,10 @@
   facilities: {
     upgradePriceMultiplier: 2, // 升级价 = 购买价 × 2^当前等级
     list: [
-      // 金钱蜂巢：每隔 intervalSeconds 收取一次钱袋已满的动物，并派出蜜蜂捡地面金币；
-      // beeCounts 是各等级放出的蜜蜂数（数组按等级 Lv1..Lv5，与 intervalSeconds 等长）
-      { id: "beehive", name: "金钱蜂巢", price: 800,  intervalSeconds: [60, 50, 40, 30, 20], beeCounts: [1, 3, 6, 10, 15] },
+      // 金钱蜂巢：每隔 intervalSeconds 派出蜜蜂，每只蜜蜂收 1 只钱袋已满的动物 + 捡 1 枚地面金币，
+      // 所以 beeCounts 同时也是单次收取上限（数组按等级 Lv1..Lv5，与 intervalSeconds 等长）；
+      // 满级 Lv5 每 10 秒一轮（2026-11-02 用户指定）
+      { id: "beehive", name: "金钱蜂巢", price: 800,  intervalSeconds: [60, 50, 40, 30, 10], beeCounts: [1, 3, 6, 10, 15] },
       // 魔法扫帚：每隔 intervalSeconds 自动清一坨便便（满级 Lv5 每 1 秒一坨，2026-11-02 用户指定）
       { id: "broom",   name: "魔法扫帚", price: 1500, intervalSeconds: [60, 50, 40, 30, 1] },
       // 布谷屋：每隔 intervalSeconds 检查一次，发现有饱腹 < feedBelow 的动物时，

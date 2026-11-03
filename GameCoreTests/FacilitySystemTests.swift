@@ -95,6 +95,60 @@ final class FacilitySystemTests: XCTestCase {
         XCTAssertEqual(beehive.beeCount(level: 99), 15)
     }
 
+    func testBeehiveIntervalShortensWithLevel() throws {
+        let config = try EngineTestSupport.config()
+        let beehive = try XCTUnwrap(config.facility(id: "beehive"))
+
+        XCTAssertEqual([1, 2, 3, 4, 5].map { FacilitySystem.interval(beehive, level: $0) },
+                       [60, 50, 40, 30, 10],
+                       "满级每 10 秒派出一轮蜜蜂")
+    }
+
+    /// 蜜蜂数就是单次收取上限：Lv1 只有 1 只蜜蜂，一轮只收走 1 只满袋动物
+    func testBeehiveCollectsFullBagsUpToBeeCount() throws {
+        var state = try EngineTestSupport.makeState()
+        state.wallet = 0
+        state.animals[0].grownSeconds = 600
+        state.animals[0].fullness = 100
+        state.animals[0].storedCoins = 50
+        for index in 1...2 {
+            state.animals.append(AnimalState(id: AnimalID(UInt64(index + 1)),
+                                             speciesID: "rabbit", quality: .common, name: "备用\(index)",
+                                             grownSeconds: 600, fullness: 100, storedCoins: 50))
+        }
+        state.nextEntityID = 4
+        state.facilities["beehive"] = FacilityState(level: 1, nextActionAt: start)
+
+        let engine = try EngineTestSupport.makeEngine(state: state)
+        _ = engine.tick(now: start.addingTimeInterval(1))
+
+        XCTAssertEqual(engine.state.wallet, 50)
+        XCTAssertEqual(engine.state.animals[1].storedCoins, 50, "没有蜜蜂可派，多出的满袋动物留到下一轮")
+    }
+
+    /// Lv2 有 3 只蜜蜂 → 3 只满袋动物一次收完，第 4 只等下一轮
+    func testHigherLevelBeehiveCollectsMoreFullBags() throws {
+        var state = try EngineTestSupport.makeState()
+        state.wallet = 0
+        state.animals[0].grownSeconds = 600
+        state.animals[0].fullness = 100
+        state.animals[0].storedCoins = 50
+        for index in 1...3 {
+            state.animals.append(AnimalState(id: AnimalID(UInt64(index + 1)),
+                                             speciesID: "rabbit", quality: .common, name: "备用\(index)",
+                                             grownSeconds: 600, fullness: 100, storedCoins: 50))
+        }
+        state.nextEntityID = 5
+        state.facilities["beehive"] = FacilityState(level: 2, nextActionAt: start)
+
+        let engine = try EngineTestSupport.makeEngine(state: state)
+        _ = engine.tick(now: start.addingTimeInterval(1))
+
+        XCTAssertEqual(engine.state.wallet, 150)
+        XCTAssertEqual(engine.state.animals[0].storedCoins, 0)
+        XCTAssertEqual(engine.state.animals[3].storedCoins, 50, "超出蜜蜂数的满袋动物不收")
+    }
+
     func testBeesCollectGroundCoinsUpToBeeCount() throws {
         var state = try EngineTestSupport.makeState()
         state.wallet = 0
