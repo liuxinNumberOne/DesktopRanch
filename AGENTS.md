@@ -1,6 +1,6 @@
 # AGENTS.md
 
-DesktopRanch —— 仿《动物栏：桌面牧场》的 macOS 桌面放置游戏。自用/分享，不发布不商用。
+DesktopRanch —— 一款 macOS 桌面放置游戏。开源分享，不以商业化为目的。
 
 ## 文档权威（开工前按需阅读）
 
@@ -11,7 +11,7 @@ DesktopRanch —— 仿《动物栏：桌面牧场》的 macOS 桌面放置游�
 | 新增文件、跨层调用、改数据流/存档/窗口行为 | `ARCHITECTURE.md` |
 | 引入素材 | `ASSETS_CREDITS.md` |
 
-- **数值唯一来源是 `DesktopRanch/Resources/Data/balance.json5`**（用户会直接手改）。调数值只改它，不需要同步 GDD；GDD 第三节是设计初值。禁止在代码里硬编码任何游戏数值。所有数值为我方原创，禁止从原作解包/提取数据或素材。
+- **数值唯一来源是 `DesktopRanch/Resources/Data/balance.json5`**（用户会直接手改）。调数值只改它，不需要同步 GDD；GDD 第三节是设计初值。禁止在代码里硬编码任何游戏数值。所有数值为我方原创，禁止从任何第三方游戏解包/提取数据或素材。
 - 改 `balance.json5` 结构（增删改字段）时：新字段必须带中文注释与单位、使用人类直觉单位（分钟/小时/百分比），同步更新解码层、ConfigValidator、ARCHITECTURE 11.2 分段表，并提升 `version`。
 - 架构偏离：先改 `ARCHITECTURE.md`（并经用户同意），再写代码。GDD 未覆盖的规则不得在代码里自行拍板，先补进 GDD（3.10 节"其他规则"）。
 - 数据结构与 JSON 字段以 ARCHITECTURE 第十一节为准；实施顺序按第十二节逐步提交。
@@ -78,7 +78,7 @@ xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch test   # M0.5 �
 - 新增动物/物品/设施：改 `balance.json5` + 放素材，不改逻辑代码；若必须改代码，说明配置结构缺什么。
 - 像素素材统一 `filteringMode = .nearest`，走 `PixelScale.unit` 整数倍缩放，节点坐标吸附整数 pt。
 - 代码注释宁缺毋滥，只写非显而易见的"为什么"。UI 文案用中文。
-- 素材入库必须在 `ASSETS_CREDITS.md` 登记；主体只用 Kenney CC0；受限授权素材嵌入分发前先问用户。不得临摹/提取原作美术。
+- 素材入库必须在 `ASSETS_CREDITS.md` 登记；主体只用可自由嵌入分发的素材（CC0 或自有）；受限授权素材嵌入分发前先问用户。不得临摹/提取任何第三方游戏美术。
 
 ## 版本控制（详见 ARCHITECTURE 第十三节）
 
