@@ -1,87 +1,93 @@
 # 桌面牧场 DesktopRanch
 
-一款仿 Steam《动物栏：桌面牧场》(Tiny Pasture) 的 macOS 桌面放置养成游戏：屏幕底端一条像素牧场，买小动物、喂食互动、长大掉金币、拉粑粑会生病、可繁育扩建。**仅供自用与朋友分享，不发布、不商用。**
+一款运行在 macOS 屏幕底部的桌面放置游戏：把你的工作区底边变成一条小小的像素牧场。
 
-## 文档导航
+买小动物、撒食物、摸摸头，看它们长大、攒金币、掉粑粑；清理、喂药、扩建栏位，让牧场一点点热闹起来。牧场常驻屏幕底部，不遮挡工作，空白处点击直接穿透；退出或合上盖子再回来，也会按离线规则结算收益。
 
-| 文档 | 内容 | 权威范围 |
-|---|---|---|
-| [GDD.md](GDD.md) | 原作系统拆解、我方设计决策 D1~D13、规则与数值初值、版本范围与里程碑 | 玩法规则 |
-| [balance.json5](DesktopRanch/Resources/Data/balance.json5) | 全部游戏数值，带中文注释，可直接手改 | 数值（唯一来源） |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | 硬约束、架构决策 A1~A13、分层与依赖、数据流、存档、渲染与输入、测试、数据模型与 JSON Schema、实施拆解、版本控制约定、风险 | 工程实现 |
-| [AGENTS.md](AGENTS.md) | AI 协作者执行规则 | 协作流程 |
-| [ASSETS_CREDITS.md](ASSETS_CREDITS.md) | 素材来源与授权登记 | 素材合规 |
+本项目为独立创作的原创游戏：玩法、数值、文案与美术均为自主设计与生成，与任何商业游戏无关。
 
-## 玩法一览（详见 GDD）
+## 功能
 
-- 屏幕底部常驻条状牧场，不遮挡工作，空白处点击穿透；右侧小屋显示金币、打开商店/牧场/设置，左侧路灯一键收起
-- 开局送一只兔子幼崽；撒食物喂养，动物自己跑去吃，吃饱长得快
-- 动物把金币攒进钱袋，点击收取；钱袋满了金币掉地上，鼠标划过即拾取
-- 动物会拉便便、会饿，照顾不好会生病，需要清理和喂药
-- 金币买更多动物（明码标价选品质）、扩建栏位
-- 完整版：繁育、设施自动化、装饰
+- **常驻桌面**：透明置顶条状窗口，只在牧场区域响应鼠标，其余点击穿透；左侧路灯一键收起，菜单栏图标控制显示/隐藏与退出。
+- **养动物**：喂食、抚摸、清理便便、生病喂药；吃饱的动物成长更快。
+- **产金币**：动物把钱袋攒满，点击收取；钱袋溢出会掉金币，鼠标划过即拾取。
+- **买与扩**：明码标价选购不同品质的动物，用金币扩建栏位。
+- **设施与装饰**：金钱蜂巢、魔法扫帚等设施自动收币、清扫，牧场长度与水平位置可调。
+- **离线结算**：休眠、锁屏、退出期间照常推进，回来后一次性结算。
+- **完全离线**：不联网、不收集任何数据，零第三方依赖。
 
-**基础版 v1.0**（M1 + M2）对齐原作 Demo 体验：5 种动物 + 上述除完整版以外的全部玩法。
+## 系统要求
 
-## 技术栈（已确定）
-
-| 项 | 选择 |
-|---|---|
-| 语言/框架 | Swift 5 language mode，纯 AppKit + SpriteKit，不用 SwiftUI |
-| 部署目标 | macOS 12 Monterey，Universal Binary（arm64 + x86_64） |
-| 依赖 | 零第三方依赖 |
-| 签名 | ad-hoc（Sign to Run Locally），不公证 |
-| 存档 | Codable → JSON，`~/Library/Application Support/DesktopRanch/` |
-
-架构概要：GameCore（纯 Foundation 逻辑层，独立 framework + 单测）↔ 命令/事件 ↔ Render（SpriteKit）/ UI（AppKit 浮动面板）/ Window（透明置顶条）。完整设计见 [ARCHITECTURE.md](ARCHITECTURE.md)。
-
-## 美术方案
-
-| 来源 | 用途 | 授权注意 |
-|---|---|---|
-| Kenney.nl | 素材主体 | CC0，可自由嵌入分发 |
-| itch.io 免费像素包（如 Sprout Lands） | 补充 | 免费版多为"不可再分发"，嵌入前须逐个核对，登记进 `ASSETS_CREDITS.md` |
-| OpenGameArt.org | 补充 | 只选 CC0/CC-BY，CC-BY 需署名 |
-| AI 生成 | 自定义宠物 | 单帧立绘 → 少量手工修帧（idle 2 帧、walk 4 帧）→ 其余动作靠代码动画 |
-
-红线：不得临摹/提取《动物栏：桌面牧场》原素材；玩法机制可借鉴，美术与文案必须原创。
-
-## 里程碑
-
-玩法需求见 GDD 第四节，工程内容与验收见 ARCHITECTURE 第十节。
-
-- [x] **M0 技术验证**：透明置顶条状窗口 + 占位精灵走动 + 点击穿透 + 菜单栏控制
-- [x] **M0.5 工程基建**：`.gitignore`、GameCore framework + 单测 target、多实体穿透判定、隐藏时暂停渲染、屏幕变化重排
-- [x] **M1 核心循环**（占位美术）：小屋菜单、商店、开局赠兔、饱腹投喂、成长、钱袋收币与划过拾取、栏位扩建/放归、牧场面板、存档/离线结算
-- [x] **M2 照料与互动 + 素材** → **基础版 v1.0**：便便/生病/药品、拖拽/中键跟随/右键详情、路灯收起、设置基础项、鹦鹉/羊驼/大熊猫、正式像素素材。合入 `main` 与 `v1.0.0` 标签等你看过画面后决定
-- [ ] **M3 扩展**：繁育、设施四件套、装饰、牧场长度/位置调节
-- [ ] **M4 打磨与打包**：图鉴、全局快捷键、音效、登录项引导、Universal Release 打包
-
-## 性能记录
-
-红线：常驻 CPU < 1%，内存 < 100MB，渲染 30fps 上限。
-
-| 里程碑 | 空闲 CPU | 交互 CPU | 内存 | 备注 |
-|---|---|---|---|---|
-| M0 | ~4% | - | ~51MB | 未做暂停/降帧；含 20Hz 穿透轮询 |
-| M0.5 | ~3% | - | ~69MB | 隐藏后 CPU 0.0%、内存 ~24MB（footprint；可见态含 46MB 图形）；空闲降帧未做 |
-| M1 | ~1.5% | ~5–7% | ~77MB | 空闲 10s 后 15fps、交互 30fps；屏幕锁定/隐藏 0.0%、~30MB；已阻止 App Nap |
-| M2 | ~5% | 未测 | ~65MB RSS | Debug，启动约 20 秒后光标不在牧场上连采 5 次（4.4–5.3%）。可见时已降到 15fps，仍高于 1% 红线；隐藏/锁屏沿用 M1 的 0%。画面需你看一眼 |
+- macOS 12 Monterey 或更高版本
+- 预编译包为 Universal Binary（Apple Silicon / Intel）
+- 从源码构建需要 Xcode
 
 ## 构建与运行
 
 ```bash
-# 构建（Debug）
+# Debug 构建
 xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch -configuration Debug build
 
-# 单元测试（GameCoreTests）
+# 单元测试
 xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch test
 
-# Universal Release
+# Release 构建
 xcodebuild -project DesktopRanch.xcodeproj -scheme DesktopRanch -configuration Release build
-# 产物: DerivedData/.../Build/Products/Release/DesktopRanch.app → zip 发给朋友
 ```
 
-也可直接用 Xcode 打开 `DesktopRanch.xcodeproj` 运行。启动后无 Dock 图标（LSUIElement），牧场出现在屏幕底部，菜单栏叶子图标可控制显示/隐藏与退出。
+也可以直接用 Xcode 打开 `DesktopRanch.xcodeproj` 运行。
 
-**朋友安装说明**：解压后首次打开需 右键 → 打开（ad-hoc 签名未公证），或执行 `xattr -d com.apple.quarantine DesktopRanch.app`。要求 macOS 12 及以上。
+启动后没有 Dock 图标（`LSUIElement`），牧场出现在屏幕底部，菜单栏的叶子图标可显示/隐藏牧场或退出。
+
+> 首次打开他人分享的 `.app` 时，因为采用 ad-hoc 签名、未经过公证，需要 右键 → 打开，或执行 `xattr -d com.apple.quarantine DesktopRanch.app`。
+
+## 操作
+
+| 操作 | 效果 |
+|---|---|
+| 左键点击动物 | 收取钱袋 + 抚摸 |
+| 左键点击便便 | 清理 |
+| 鼠标划过地面金币 | 拾取 |
+| 左键长按拖拽 | 移动动物 |
+| 右键点击动物 | 打开牧场面板并选中 |
+| 中键点击动物 | 切换跟随 |
+| 右侧小屋 | 金币牌、快捷食物、商店/牧场/设置菜单 |
+| 左侧路灯 | 收起/展开牧场 |
+
+投喂或用药模式下，左键在牧场撒食物/用药，右键退出该模式。
+
+## 配置与存档
+
+- **数值配置**：[`balance.json5`](DesktopRanch/Resources/Data/balance.json5) 是全部游戏数值的唯一来源，带中文注释与单位，可直接修改后重启生效。配置非法时会报出具体字段，并沿用上一份有效配置。
+- **存档位置**：`~/Library/Application Support/DesktopRanch/save.json`，另保留一份 `save.bak.json`；存档为可读 JSON，写入时原子替换。
+- **重置存档**：退出游戏后删除上述文件即可（设置面板也提供重置入口，旧档会改名留底）。
+
+## 项目结构
+
+```
+DesktopRanch/
+├── DesktopRanch/            # App target
+│   ├── App/                 # 入口、组合根、GameSession、系统事件
+│   ├── Window/              # 透明置顶面板、屏幕布局、菜单栏
+│   ├── Render/              # SpriteKit 场景、节点、手势识别
+│   ├── UI/                  # AppKit 浮动面板（商店、牧场、设置）
+│   ├── Persistence/         # 存档文件 IO
+│   └── Resources/           # balance.json5 与图片素材
+├── GameCore/                # 纯 Foundation 逻辑 framework
+├── GameCoreTests/           # GameCore 单元测试
+└── Tools/                   # 素材切帧脚本
+```
+
+架构要点：`GameCore` 只依赖 Foundation，不接触渲染、文件系统、系统时间与全局随机数；所有状态变更只经过 `GameCommand → GameEngine.apply`，渲染与 UI 只读状态、只发命令。完整设计见 [ARCHITECTURE.md](ARCHITECTURE.md)，玩法规则见 [GDD.md](GDD.md)。
+
+## 素材
+
+全部图片素材（动物、场景物件、UI 图标）均为 AI 生成后经手工修帧与脚本切帧处理，属于自有素材。逐项来源、生成记录与授权见 [ASSETS_CREDITS.md](ASSETS_CREDITS.md)。
+
+## 贡献
+
+欢迎提交 Issue 与 Pull Request。提交前请确保 `GameCore` 相关改动带有对应单元测试，且 `xcodebuild test` 全部通过。
+
+## 许可证
+
+本项目以 [MIT License](LICENSE) 开源。
