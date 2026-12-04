@@ -103,12 +103,21 @@ final class PanelController {
             mode = .feeding(itemID: itemID)
         case .medicine:
             mode = .medicine(itemID: itemID)
-        case .breeding:
-            scene.showToast("繁育消耗品请在牧场面板使用")
-            return
         }
 
-        scene.house?.setMenuExpanded(false)
+        beginInputMode(mode, log: "进入\(item.kind == .food ? "投喂" : "用药")模式：\(itemID)")
+    }
+
+    /// 装饰摆放：整条牧场接管，点击地面落位。
+    func enterDecorationMode(itemID: String) {
+        guard let decoration = session.config.decoration(id: itemID) else {
+            scene.showToast("未知装饰")
+            return
+        }
+        beginInputMode(.decorating(itemID: itemID), log: "进入装饰摆放模式：\(decoration.id)")
+    }
+
+    private func beginInputMode(_ mode: RanchScene.InputMode, log: String) {
         scene.setInputMode(mode)
         itemModeHasEnteredStrip = false
         lastItemModeTimerResetAt = .distantPast
@@ -116,7 +125,7 @@ final class PanelController {
         panel.ignoresMouseEvents = false
         pushItemCursorIfNeeded()
         resetItemModeTimer()
-        Self.logger.info("进入\(item.kind == .food ? "投喂" : "用药", privacy: .public)模式：\(itemID, privacy: .public)")
+        Self.logger.info("\(log, privacy: .public)")
     }
 
     func exitItemMode() {
@@ -126,7 +135,7 @@ final class PanelController {
             stopItemModeTimer()
             popItemCursorIfNeeded()
             updatePassthrough()
-            Self.logger.info("退出投喂/用药模式")
+            Self.logger.info("退出投喂/用药/装饰模式")
             return
         }
     }
@@ -161,7 +170,7 @@ final class PanelController {
         isItemCursorPushed = true
     }
 
-    /// 投喂模式显示食物图标，用药模式显示药品图标；缺图时回退十字光标。
+    /// 投喂模式显示食物图标，用药模式显示药品图标，装饰模式显示装饰图标；缺图时回退十字光标。
     private func activeItemTexture() -> SKTexture? {
         switch scene.inputMode {
         case .normal:
@@ -170,6 +179,8 @@ final class PanelController {
             return SpriteCatalog.food(itemID: itemID)
         case let .medicine(itemID):
             return SpriteCatalog.ui(itemID)
+        case let .decorating(itemID):
+            return SpriteCatalog.ui("decor_\(itemID)")
         }
     }
 
@@ -213,11 +224,11 @@ final class PanelController {
 
         let mouse = NSEvent.mouseLocation
         let inside = panel.frame.contains(mouse)
-        if let lastMouseLocation,
+        if inside, let lastMouseLocation,
            abs(mouse.x - lastMouseLocation.x) > 1 || abs(mouse.y - lastMouseLocation.y) > 1 {
+            // 只有光标在牧场条内移动才算一次操作，条外晃动不续命，空闲才能降到 5fps
             markInteraction()
-            // 只有光标在牧场条内移动才算一次操作，避免在条外晃动无限续命。
-            if scene.wantsFullMouseCapture && inside {
+            if scene.wantsFullMouseCapture {
                 resetItemModeTimer()
             }
         }
@@ -261,9 +272,14 @@ final class PanelController {
         lastInteractionAt = Date()
     }
 
-    /// 空闲超过 10s 降到 15fps；投喂模式保持 30fps，避免光标/撒食反馈发滞。
+    /// 光标不在牧场条内且超过 10s 无交互才降到 10fps；光标在牧场内、投喂/用药模式或跟随时保持 30fps
     private func updateFrameRate() {
-        let target = scene.wantsFullMouseCapture || Date().timeIntervalSince(lastInteractionAt) <= 10 ? 30 : 15
+        let mouseInside = panel.frame.contains(NSEvent.mouseLocation)
+        let active = scene.wantsFullMouseCapture
+            || scene.isFollowing
+            || mouseInside
+            || Date().timeIntervalSince(lastInteractionAt) <= 10
+        let target = active ? 30 : 10
         guard currentFrameRate != target else { return }
         currentFrameRate = target
         skView.preferredFramesPerSecond = target
@@ -285,10 +301,12 @@ final class PanelController {
         skView.frame = NSRect(origin: .zero, size: rect.size)
     }
 
-    /// 应用设置面板的窗口偏好：置顶、牧场高度、显示屏幕
+    /// 应用设置面板的窗口偏好：置顶、牧场高度/长度/位置、显示屏幕
     func apply(settings: WindowSettings) {
         panel.level = settings.isPinned ? .statusBar : .normal
         ScreenLayout.stripHeight = settings.stripHeight
+        ScreenLayout.stripWidthPercent = settings.stripWidthPercent
+        ScreenLayout.horizontalAlignment = settings.horizontalAlignment
         ScreenLayout.manualScreenIndex = settings.manualScreenIndex
         scene.setAnimalScale(settings.animalScale)
         scene.setCleanMode(settings.isCleanMode)
@@ -403,6 +421,24 @@ extension PanelController: RanchSceneDelegate {
             scene.showToast(error.description)
         }
         resetItemModeTimer()
+    }
+
+    func ranchScene(_ scene: RanchScene, didPlaceDecoration itemID: String, xPercent: Double) {
+        switch session.send(.buyDecoration(itemID: itemID, xPercent: xPercent)) {
+        case .success:
+            let name = session.config.decoration(id: itemID)?.name ?? "装饰"
+            scene.showToast("已摆放 \(name)")
+            exitItemMode()
+        case let .failure(error):
+            scene.showToast(error.description)
+        }
+        resetItemModeTimer()
+    }
+
+    func ranchScene(_ scene: RanchScene, didMoveDecoration id: DecorationID, xPercent: Double) {
+        if case let .failure(error) = session.send(.moveDecoration(id: id, xPercent: xPercent)) {
+            scene.showToast(error.description)
+        }
     }
 
     func ranchScene(_ scene: RanchScene, didDropFood itemID: String, at point: CGPoint) {

@@ -5,14 +5,18 @@ import os
 /// 牧场窗口的用户偏好（M2 只在本次运行内生效；M4 再落 UserDefaults）。
 struct WindowSettings: Equatable {
     var isPinned = true
-    /// 牧场条高度（小 100 / 中 120 / 大 150），默认小
-    var stripHeight: CGFloat = 100
+    /// 牧场条高度（小 100 / 中 120 / 大 150），默认中
+    var stripHeight: CGFloat = 120
     /// nil = 自动（有扩展屏用扩展屏，否则主屏）
     var manualScreenIndex: Int?
+    /// 牧场条宽度占屏幕可见宽度的百分比；设置面板可改成 50/75/100
+    var stripWidthPercent: CGFloat = 100
+    /// 牧场条在屏幕内的水平位置
+    var horizontalAlignment: ScreenLayout.HorizontalAlignment = .center
     /// 动物显示大小：0.5 = 小（面积 1/4）、0.75 = 中、1 = 大；默认小
     var animalScale: CGFloat = 0.5
-    /// 纯净模式：隐藏钱袋/便便/金币/状态气泡等打扰元素
-    var isCleanMode = false
+    /// 纯净模式：隐藏钱袋/便便/金币/状态气泡等打扰元素；默认开启，可在设置里关掉
+    var isCleanMode = true
 }
 
 /// Render / UI 通过它向 App 层请求打开某个浮动面板；两侧互不引用，由 App 接线。
@@ -20,7 +24,10 @@ enum GameUIRequest: Equatable {
     case showShop
     case showPasture(selecting: AnimalID?)
     case showSettings
+    /// 仅调试菜单"模拟离线"用：正式路径（启动/唤醒/tick 兜底）一律不弹（2026-11-03 用户决定）
     case welcomeBack(OfflineSummary)
+    /// 点击小屋：弹窗已开则关、未开则开（开关语义由 FloatingPanelController 落实）
+    case togglePanel
 }
 
 /// 组合根与 GameCore 之间的唯一桥梁：驱动 1s tick、分发命令、广播事件、触发存档与离线结算。
@@ -53,6 +60,8 @@ final class GameSession {
     var onUIRequest: ((GameUIRequest) -> Void)?
     /// UI 请求进入投喂/用药模式（Render 的输入模式由 PanelController 持有）
     var onEnterItemMode: ((String) -> Void)?
+    /// UI 请求进入装饰摆放模式
+    var onEnterDecorationMode: ((String) -> Void)?
     /// 窗口偏好变化（App 层接到 PanelController 上）
     var onWindowSettingsChanged: ((WindowSettings) -> Void)?
     private(set) var windowSettings = WindowSettings()
@@ -90,6 +99,11 @@ final class GameSession {
             isDirty = true
         }
 
+        if let adjustment = engine.slotLimitAdjustment {
+            isDirty = true
+            Self.logger.notice("栏位上限下调：自动放归 \(adjustment.releasedAnimalIDs.count, privacy: .public) 只，返还 \(adjustment.refundedCoins, privacy: .public) 金币")
+        }
+
         let events = engine.settleOffline(now: now)
         for event in events {
             if case let .offlineSettled(summary) = event {
@@ -106,10 +120,8 @@ final class GameSession {
         if isDirty {
             saveNow()
         }
-        if let summary = pendingOfflineSummary {
-            pendingOfflineSummary = nil
-            onUIRequest?(.welcomeBack(summary))
-        }
+        // 启动时的离线收益已由 AppDelegate 记日志；不再自动弹"欢迎回来"（2026-11-03 用户决定）
+        pendingOfflineSummary = nil
         attachTimer()
     }
 
@@ -185,10 +197,7 @@ final class GameSession {
         isDirty = true
         stateRevision &+= 1
         broadcast(events)
-        if let summary = pendingOfflineSummary {
-            pendingOfflineSummary = nil
-            onUIRequest?(.welcomeBack(summary))
-        }
+        logAndClearOfflineSummary()
         attachTimer()
     }
 
@@ -227,6 +236,7 @@ final class GameSession {
         isDirty = true
         stateRevision &+= 1
         broadcast(events)
+        // 调试菜单需要即时反馈，故保留弹窗
         if let summary = pendingOfflineSummary {
             pendingOfflineSummary = nil
             onUIRequest?(.welcomeBack(summary))
@@ -236,6 +246,13 @@ final class GameSession {
     #endif
 
     // MARK: - 内部
+
+    /// 离线结算只记日志、不打扰（2026-11-03 用户决定：欢迎回来弹窗一律不弹）。须在 broadcast 之后调用。
+    private func logAndClearOfflineSummary() {
+        guard let summary = pendingOfflineSummary else { return }
+        pendingOfflineSummary = nil
+        Self.logger.info("离线结算：离开 \(Int(summary.awaySeconds / 60)) 分钟，收益 \(summary.coinsEarned) 金币，成年 \(summary.grownUpAnimalIDs.count) 只")
+    }
 
     private func attachTimer() {
         guard tickTimer == nil else { return }
@@ -254,10 +271,6 @@ final class GameSession {
             // 休眠/挂起通知漏掉时兜底：大间隔按离线口径结算，避免在线全速补算
             Self.logger.info("tick 间隔 \(Int(gap))s 超过离线阈值，按离线结算")
             events = engine.settleOffline(now: now)
-            if let summary = pendingOfflineSummary {
-                pendingOfflineSummary = nil
-                onUIRequest?(.welcomeBack(summary))
-            }
         } else {
             events = engine.tick(now: now)
         }
@@ -265,6 +278,7 @@ final class GameSession {
         stateRevision &+= 1
         broadcast(events)
         onStateChanged?(engine.state)
+        logAndClearOfflineSummary()
 
         if clock().timeIntervalSince(lastAutosaveAt) >= 30 {
             saveNow()

@@ -25,10 +25,14 @@ public struct GameConfig: Equatable {
         public let stars: Int
         public let coinMultiplier: Double
         public let purchasable: Bool
-        public let breedWeight: Double
     }
 
     public struct Animal: Equatable {
+        public enum ArtStyle: String, CaseIterable, Equatable {
+            case pixel
+            case smooth
+        }
+
         public enum Movement: String, CaseIterable, Equatable {
             case walk
             case hop
@@ -48,8 +52,12 @@ public struct GameConfig: Equatable {
         public let bagPayouts: Int
         public let poopIntervalSeconds: ClosedRange<Double>
         public let movement: Movement
+        /// 画风：pixel = 最近邻；smooth = 线性过滤（非像素重绘素材）
+        public let artStyle: ArtStyle
         public let adultPixels: Int
         public let babyPixels: Int
+        /// 习性描述文案（UI 详情面板只读展示）
+        public let habits: String
     }
 
     public struct Fullness: Equatable {
@@ -65,7 +73,6 @@ public struct GameConfig: Equatable {
     public enum ItemKind: String, CaseIterable, Equatable {
         case food
         case medicine
-        case breeding
     }
 
     public struct Item: Equatable {
@@ -116,27 +123,49 @@ public struct GameConfig: Equatable {
         public let refundPercent: Double
     }
 
-    public struct Breeding: Equatable {
-        public let durationSeconds: Double
-        public let parentFatigueSeconds: Double
-        public let consumeItemID: String
-        public let guaranteeChancePercent: Double
-        public let rainbowParentWeightMultiplier: Double
-    }
-
     public struct Facilities: Equatable {
         public struct Facility: Equatable {
             public let id: String
             public let name: String
             public let price: Int
             public let intervalSeconds: [Double]
+            /// 各等级放出的蜜蜂数（金币蜂巢专属）
+            public let beeCounts: [Int]?
             public let maxLevel: Int?
             public let feedBelow: Double?
+            /// 各等级撒食时每种已解锁食物的个数上限（布谷屋专属），个数在 1~上限间随机
+            public let feedPerFoodMax: [Int]?
             public let rarePercentPerLevel: Double?
+
+            /// 指定等级放出的蜜蜂数；没有配置该字段或等级越界时返回 0
+            public func beeCount(level: Int) -> Int {
+                guard let beeCounts, !beeCounts.isEmpty else { return 0 }
+                let index = min(max(level - 1, 0), beeCounts.count - 1)
+                return beeCounts[index]
+            }
+
+            /// 指定等级撒食时每种已解锁食物的个数上限；没有配置该字段或等级越界时返回 1
+            public func feedPerFoodMax(level: Int) -> Int {
+                guard let feedPerFoodMax, !feedPerFoodMax.isEmpty else { return 1 }
+                let index = min(max(level - 1, 0), feedPerFoodMax.count - 1)
+                return max(feedPerFoodMax[index], 1)
+            }
         }
 
         public let upgradePriceMultiplier: Double
         public let list: [Facility]
+    }
+
+    public struct Decoration: Equatable {
+        public let id: String
+        public let name: String
+        public let price: Int
+        public let pixels: Int
+    }
+
+    public struct Decorations: Equatable {
+        public let refundPercent: Double
+        public let list: [Decoration]
     }
 
     public struct Targets: Equatable {
@@ -144,6 +173,8 @@ public struct GameConfig: Equatable {
         public let buyFoxWithinMinutes: Double
         public let alpacaWithinHours: Double
         public let slotsAtLeastAfter72h: Int
+        /// 升满全部栏位的时限（小时），供经济模拟测试校准
+        public let slotsFullWithinHours: Double
     }
 
     public let version: Int
@@ -158,8 +189,8 @@ public struct GameConfig: Equatable {
     public let health: Health
     public let offline: Offline
     public let release: Release
-    public let breeding: Breeding
     public let facilities: Facilities
+    public let decorations: Decorations
     public let names: [String]
     public let targets: Targets
 
@@ -177,6 +208,14 @@ public struct GameConfig: Equatable {
 
     public func item(id: String) -> Item? {
         items.first { $0.id == id }
+    }
+
+    public func facility(id: String) -> Facilities.Facility? {
+        facilities.list.first { $0.id == id }
+    }
+
+    public func decoration(id: String) -> Decoration? {
+        decorations.list.first { $0.id == id }
     }
 
     public func tier(for quality: Quality) -> Tier? {

@@ -38,8 +38,8 @@ enum ConfigValidator {
         try validateFoodAndCoins(document)
         try validateHealth(document.health)
         try validateOfflineAndRelease(document)
-        try validateBreeding(document.breeding, itemIDs: itemIDs)
         try validateFacilities(document.facilities)
+        try validateDecorations(document.decorations)
         try validateNames(document.names)
         try validateTargets(document.targets)
     }
@@ -61,7 +61,6 @@ enum ConfigValidator {
             throw ConfigError.invalid(path: "quality.priceBase", reason: "必须 > 0")
         }
         var seen = Set<Quality>()
-        var weightTotal = 0.0
         for (index, tier) in quality.tiers.enumerated() {
             let path = "quality.tiers[\(index)]"
             guard let parsed = Quality(rawValue: tier.id) else {
@@ -76,17 +75,9 @@ enum ConfigValidator {
             if tier.coinMultiplier <= 0 {
                 throw ConfigError.invalid(path: "\(path).coinMultiplier", reason: "必须 > 0")
             }
-            if tier.breedWeight < 0 {
-                throw ConfigError.invalid(path: "\(path).breedWeight", reason: "必须 >= 0")
-            }
-            weightTotal += tier.breedWeight
         }
         guard seen == Set(Quality.allCases) else {
             throw ConfigError.invalid(path: "quality.tiers", reason: "必须包含全部 5 档品质")
-        }
-        guard abs(weightTotal - 100) <= 0.001 else {
-            throw ConfigError.invalid(path: "quality.tiers[].breedWeight",
-                                      reason: "合计必须为 100（当前 \(weightTotal)）")
         }
     }
 
@@ -130,8 +121,15 @@ enum ConfigValidator {
             if !movementValues.contains(animal.movement) {
                 throw ConfigError.invalid(path: "\(path).movement", reason: "未知移动方式 \(animal.movement)")
             }
+            if let art = animal.art,
+               GameConfig.Animal.ArtStyle(rawValue: art) == nil {
+                throw ConfigError.invalid(path: "\(path).art", reason: "未知画风 \(art)（可选 pixel / smooth）")
+            }
             if animal.pixels.adult <= 0 || animal.pixels.baby <= 0 {
                 throw ConfigError.invalid(path: "\(path).pixels", reason: "像素尺寸必须 > 0")
+            }
+            if animal.habits.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                throw ConfigError.invalid(path: "\(path).habits", reason: "习性文案不能为空")
             }
         }
         if enabledCount == 0 {
@@ -168,7 +166,7 @@ enum ConfigValidator {
                 guard let health = item.health, health > 0 else {
                     throw ConfigError.invalid(path: "\(path).health", reason: "药品必须 > 0")
                 }
-            case .breeding, .none:
+            case .none:
                 break
             }
         }
@@ -260,25 +258,6 @@ enum ConfigValidator {
         }
     }
 
-    private static func validateBreeding(_ breeding: BalanceDocument.Breeding, itemIDs: Set<String>) throws {
-        if breeding.durationMinutes <= 0 {
-            throw ConfigError.invalid(path: "breeding.durationMinutes", reason: "必须 > 0")
-        }
-        if breeding.parentFatigueMinutes < 0 {
-            throw ConfigError.invalid(path: "breeding.parentFatigueMinutes", reason: "必须 >= 0")
-        }
-        if !itemIDs.contains(breeding.consumeItem) {
-            throw ConfigError.invalid(path: "breeding.consumeItem",
-                                      reason: "引用了不存在的物品 \(breeding.consumeItem)")
-        }
-        if !(0...100).contains(breeding.guaranteeChancePercent) {
-            throw ConfigError.invalid(path: "breeding.guaranteeChancePercent", reason: "必须在 0~100 之间")
-        }
-        if breeding.rainbowParentWeightMultiplier <= 0 {
-            throw ConfigError.invalid(path: "breeding.rainbowParentWeightMultiplier", reason: "必须 > 0")
-        }
-    }
-
     private static func validateFacilities(_ facilities: BalanceDocument.FacilitiesSection) throws {
         if facilities.upgradePriceMultiplier <= 0 {
             throw ConfigError.invalid(path: "facilities.upgradePriceMultiplier", reason: "必须 > 0")
@@ -303,14 +282,59 @@ enum ConfigValidator {
                     throw ConfigError.invalid(path: "\(path).intervalSeconds[\(level)]", reason: "必须 > 0")
                 }
             }
+            if let beeCounts = facility.beeCounts {
+                if beeCounts.isEmpty {
+                    throw ConfigError.invalid(path: "\(path).beeCounts", reason: "不能为空")
+                }
+                for (level, count) in beeCounts.enumerated() where count <= 0 {
+                    throw ConfigError.invalid(path: "\(path).beeCounts[\(level)]", reason: "必须 > 0")
+                }
+                if let intervals = facility.intervalSeconds, intervals.count != beeCounts.count {
+                    throw ConfigError.invalid(path: "\(path).beeCounts",
+                                              reason: "长度必须与 intervalSeconds 一致（各等级一一对应）")
+                }
+            }
             if let maxLevel = facility.maxLevel, maxLevel <= 0 {
                 throw ConfigError.invalid(path: "\(path).maxLevel", reason: "必须 > 0")
             }
             if let feedBelow = facility.feedBelow, !(0...100).contains(feedBelow) {
                 throw ConfigError.invalid(path: "\(path).feedBelow", reason: "必须在 0~100 之间")
             }
+            if let feedPerFoodMax = facility.feedPerFoodMax {
+                guard !feedPerFoodMax.isEmpty else {
+                    throw ConfigError.invalid(path: "\(path).feedPerFoodMax", reason: "数组不能为空")
+                }
+                guard feedPerFoodMax.allSatisfy({ (1...10).contains($0) }) else {
+                    throw ConfigError.invalid(path: "\(path).feedPerFoodMax", reason: "每个等级的上限必须在 1~10 之间")
+                }
+            }
             if let rare = facility.rarePercentPerLevel, rare < 0 {
                 throw ConfigError.invalid(path: "\(path).rarePercentPerLevel", reason: "必须 >= 0")
+            }
+        }
+    }
+
+    private static func validateDecorations(_ decorations: BalanceDocument.DecorationsSection) throws {
+        if !(0...100).contains(decorations.refundPercent) {
+            throw ConfigError.invalid(path: "decorations.refundPercent", reason: "必须在 0~100 之间")
+        }
+        if decorations.items.isEmpty {
+            throw ConfigError.invalid(path: "decorations.items", reason: "不能为空")
+        }
+        var ids = Set<String>()
+        for (index, item) in decorations.items.enumerated() {
+            let path = "decorations.items[\(index)]"
+            if item.id.isEmpty {
+                throw ConfigError.invalid(path: "\(path).id", reason: "不能为空")
+            }
+            guard ids.insert(item.id).inserted else {
+                throw ConfigError.invalid(path: "\(path).id", reason: "重复的装饰 id \(item.id)")
+            }
+            if item.price <= 0 {
+                throw ConfigError.invalid(path: "\(path).price", reason: "必须 > 0")
+            }
+            if item.pixels <= 0 {
+                throw ConfigError.invalid(path: "\(path).pixels", reason: "必须 > 0")
             }
         }
     }
@@ -336,6 +360,9 @@ enum ConfigValidator {
         }
         if targets.slotsAtLeastAfter72h <= 0 {
             throw ConfigError.invalid(path: "targets.slotsAtLeastAfter72h", reason: "必须 > 0")
+        }
+        if targets.slotsFullWithinHours <= 0 {
+            throw ConfigError.invalid(path: "targets.slotsFullWithinHours", reason: "必须 > 0")
         }
     }
 }

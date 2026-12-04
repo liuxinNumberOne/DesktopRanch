@@ -6,6 +6,8 @@ protocol RanchSceneDelegate: AnyObject {
     func ranchScene(_ scene: RanchScene, requestedItemModeWith itemID: String)
     func ranchScene(_ scene: RanchScene, didDropFood itemID: String, at point: CGPoint)
     func ranchScene(_ scene: RanchScene, didUseMedicine itemID: String, on animalID: AnimalID)
+    func ranchScene(_ scene: RanchScene, didPlaceDecoration itemID: String, xPercent: Double)
+    func ranchScene(_ scene: RanchScene, didMoveDecoration id: DecorationID, xPercent: Double)
     func ranchSceneRequestedExitItemMode(_ scene: RanchScene)
     func ranchSceneRequestedToggleCollapse(_ scene: RanchScene)
     func ranchScene(_ scene: RanchScene, showToast message: String)
@@ -17,6 +19,7 @@ final class RanchScene: SKScene {
         case normal
         case feeding(itemID: String)
         case medicine(itemID: String)
+        case decorating(itemID: String)
     }
 
     private static let groundEdgeColor = NSColor(calibratedRed: 0.28, green: 0.53, blue: 0.24, alpha: 0.85)
@@ -32,6 +35,11 @@ final class RanchScene: SKScene {
     private let session: GameSession
     private let presenter: WorldPresenter
     private let dragController = DragController()
+    /// 正在被拖动的可摆放设施（蜂巢 / 布谷屋）
+    private var draggingFacility: FacilityNode?
+    /// 正在被拖动的已摆放装饰；松手才写回存档位置
+    private var draggingDecoration: DecorationNode?
+    private var decorationDragMoved = false
     private let followController = FollowController()
     private var lampNode: LampNode?
     private var groundNode: SKSpriteNode!
@@ -44,11 +52,17 @@ final class RanchScene: SKScene {
         return true
     }
 
+    /// 中键跟随期间保持高帧率，跟手才不卡
+    var isFollowing: Bool {
+        followController.followedAnimalID != nil
+    }
+
     var activeItemID: String? {
         switch inputMode {
         case .normal: return nil
         case let .feeding(itemID): return itemID
         case let .medicine(itemID): return itemID
+        case let .decorating(itemID): return itemID
         }
     }
 
@@ -82,7 +96,7 @@ final class RanchScene: SKScene {
         worldRoot.addChild(grass)
         grassStrip = grass
 
-        let lamp = LampNode()
+        let lamp = LampNode(designHeight: RanchLayout.lampDesignHeight)
         addChild(lamp)
         lampNode = lamp
 
@@ -105,10 +119,7 @@ final class RanchScene: SKScene {
             let state = session.state
             presenter.sync(state: state, now: Date())
 
-            let quickFoodName = session.config.item(id: state.quickFoodID)?.name ?? "食物"
-            house?.update(wallet: state.wallet,
-                          quickFoodName: quickFoodName,
-                          quickFoodID: state.quickFoodID)
+            house?.update(quickFoodID: state.quickFoodID)
         }
         updateFollow(dt: dt)
     }
@@ -136,6 +147,31 @@ final class RanchScene: SKScene {
                 ranchDelegate?.ranchScene(self, didUseMedicine: itemID, on: animal.animalID)
             }
             return
+        case let .decorating(itemID):
+            if let name = hit?.name, name.hasPrefix("ui") {
+                handleUIAction(named: name)
+            } else {
+                let rect = RanchLayout.activityRect(in: size)
+                let xPercent = rect.width > 0 ? Double((point.x - rect.minX) / rect.width) : 0.5
+                ranchDelegate?.ranchScene(self,
+                                          didPlaceDecoration: itemID,
+                                          xPercent: min(max(xPercent, 0), 1))
+            }
+            return
+        }
+
+        // 命中点可能是容器本身，也可能是它的贴图子节点
+        if let decoration = (hit as? DecorationNode) ?? (hit?.parent as? DecorationNode) {
+            draggingDecoration = decoration
+            decorationDragMoved = false
+            presenter.beginDecorationDrag(decoration.decorationID)
+            return
+        }
+
+        if let facility = (hit as? FacilityNode) ?? (hit?.parent as? FacilityNode),
+           facility.isDraggable {
+            draggingFacility = facility
+            return
         }
 
         guard let node = hit, let name = node.name else { return }
@@ -156,6 +192,19 @@ final class RanchScene: SKScene {
 
     override func mouseDragged(with event: NSEvent) {
         let point = event.location(in: self)
+        if let decoration = draggingDecoration {
+            decorationDragMoved = true
+            decoration.drag(toX: point.x,
+                            groundY: RanchLayout.groundTop(in: size),
+                            bounds: RanchLayout.activityRect(in: size))
+            return
+        }
+        if let facility = draggingFacility {
+            facility.drag(toX: point.x,
+                          groundY: RanchLayout.groundTop(in: size),
+                          bounds: RanchLayout.activityRect(in: size))
+            return
+        }
         let now = ProcessInfo.processInfo.systemUptime
         let update = dragController.updateDrag(to: point, now: now)
         guard let animalID = dragController.pressedAnimalID, dragController.isDraggingAnimal else { return }
@@ -169,6 +218,22 @@ final class RanchScene: SKScene {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if let decoration = draggingDecoration {
+            draggingDecoration = nil
+            presenter.endDecorationDrag()
+            if decorationDragMoved {
+                let rect = RanchLayout.activityRect(in: size)
+                let xPercent = rect.width > 0 ? Double((decoration.position.x - rect.minX) / rect.width) : 0.5
+                ranchDelegate?.ranchScene(self,
+                                          didMoveDecoration: decoration.decorationID,
+                                          xPercent: min(max(xPercent, 0), 1))
+            }
+            return
+        }
+        if draggingFacility != nil {
+            draggingFacility = nil
+            return
+        }
         let point = event.location(in: self)
         let now = ProcessInfo.processInfo.systemUptime
         let result = dragController.endPress(at: point, now: now)
@@ -290,7 +355,8 @@ final class RanchScene: SKScene {
     }
 
     private static func isInteractiveName(_ name: String) -> Bool {
-        name == "animal" || name == "pickup" || name == "ui" || name.hasPrefix("ui.")
+        name == "animal" || name == "pickup" || name == "facility" || name == "decoration"
+            || name == "ui" || name.hasPrefix("ui.")
     }
 
     // MARK: - 布局
@@ -306,7 +372,8 @@ final class RanchScene: SKScene {
 
         if let lamp = lampNode {
             if isCollapsed {
-                lamp.position = CGPoint(x: size.width / 2, y: size.height * 0.35)
+                // 收起窗口与牧场条同贴屏幕底边：路灯照常贴底，位置大小与展开态一致
+                lamp.position = CGPoint(x: size.width / 2, y: 0)
             } else {
                 lamp.setScale(scale)
                 lamp.position = CGPoint(x: RanchLayout.lampWidth * scale / 2 + 2 * scale, y: 0)
@@ -336,43 +403,22 @@ final class RanchScene: SKScene {
     }
 
     private func wireHouse(_ house: HouseNode) {
-        house.onToggleMenu = { [weak house] in
-            guard let house else { return }
-            house.setMenuExpanded(!house.menuExpanded)
+        house.onHouseTap = { [weak self] in
+            guard let self else { return }
+            self.ranchDelegate?.ranchScene(self, requestedUI: .togglePanel)
         }
         house.onQuickFood = { [weak self] in
             guard let self else { return }
             self.ranchDelegate?.ranchScene(self, requestedItemModeWith: self.session.state.quickFoodID)
-        }
-        house.onShop = { [weak self] in
-            guard let self else { return }
-            self.ranchDelegate?.ranchScene(self, requestedUI: .showShop)
-        }
-        house.onPasture = { [weak self] in
-            guard let self else { return }
-            self.ranchDelegate?.ranchScene(self, requestedUI: .showPasture(selecting: nil))
-        }
-        house.onSettings = { [weak self] in
-            guard let self else { return }
-            self.ranchDelegate?.ranchScene(self, requestedUI: .showSettings)
         }
     }
 
     private func handleUIAction(named name: String) {
         switch name {
         case "ui.house.toggle":
-            house?.onToggleMenu?()
+            house?.onHouseTap?()
         case "ui.quickfood":
             house?.onQuickFood?()
-        case "ui.shop":
-            house?.setMenuExpanded(false)
-            house?.onShop?()
-        case "ui.pasture":
-            house?.setMenuExpanded(false)
-            house?.onPasture?()
-        case "ui.settings":
-            house?.setMenuExpanded(false)
-            house?.onSettings?()
         default:
             break
         }

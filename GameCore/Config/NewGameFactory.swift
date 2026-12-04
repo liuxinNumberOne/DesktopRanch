@@ -28,7 +28,6 @@ public enum NewGameFactory {
                          animals: [starter],
                          groundItems: [],
                          facilities: [:],
-                         breeding: nil,
                          nextEntityID: 2,
                          lastTickAt: now)
     }

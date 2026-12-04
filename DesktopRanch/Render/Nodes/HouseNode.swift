@@ -1,31 +1,24 @@
 import SpriteKit
 
-/// 右侧小屋 HUD：金币牌、快捷食物、展开菜单。所有可点元素都挂在 `ui.` 名字下，走统一穿透判定。
-/// 小屋贴图只有 32×22，按宽度缩放后实际约 72×50；金币/食物/展开按钮都按"房子实际高度"往上排，
-/// 不能按 112pt 的整列高度摆，否则会飘到房子上方的空白里（看起来像没有操作区）。
+/// 右侧小屋 HUD：点小屋本体开关统一弹窗（牧场/商店/设置三个 tab，由 FloatingPanelController 落实）；
+/// 快捷食物图标常驻在烟囱上方"冒充烟圈"，上方两枚烟圈缓慢上升淡出循环，点击图标进投喂模式。
+/// 金币数字在弹窗标题栏展示。所有可点元素都挂在 `ui.` 名字下，走统一穿透判定。
 final class HouseNode: SKNode {
-    var onToggleMenu: (() -> Void)?
+    var onHouseTap: (() -> Void)?
     var onQuickFood: (() -> Void)?
-    var onShop: (() -> Void)?
-    var onPasture: (() -> Void)?
-    var onSettings: (() -> Void)?
 
     private let background: SKSpriteNode
-    private let coinPlate: SKSpriteNode
-    private let coinLabel = SKLabelNode(fontNamed: "Menlo-Bold")
-    private let foodButton: SKSpriteNode
-    private let foodLabel = SKLabelNode(fontNamed: "PingFang SC")
     private let foodIcon = SKSpriteNode()
-    private let toggleLabel = SKLabelNode(fontNamed: "Menlo-Bold")
-    private var menuButtons: [SKNode] = []
-    private var isMenuExpanded = false
+    private let foodFallback = SKLabelNode(fontNamed: "AppleColorEmoji")
 
     private(set) var houseSize: CGSize
-    /// 房子贴图画出来的实际高度，HUD 以它为基准往上排
+    private var currentQuickFoodID = ""
+    /// 房子贴图画出来的实际高度（图标/烟圈以它为基线往上摆）
     private let houseTopY: CGFloat
-    private var coinY: CGFloat { houseTopY + 11 }
-    private var foodY: CGFloat { houseTopY + 32 }
-    private var toggleY: CGFloat { houseTopY + 53 }
+    /// 烟囱中心在贴图宽度里的比例（house.png 实测烟囱占 x 181~242 / 286，顶即全图最高点）
+    private static let chimneyCenterFraction: CGFloat = 0.74
+    /// 快捷食物图标边长
+    private static let foodIconSize: CGFloat = 16
 
     init(size: CGSize) {
         houseSize = size
@@ -46,135 +39,89 @@ final class HouseNode: SKNode {
             background.position = .zero
             houseTopY = size.height
         }
-        coinPlate = SKSpriteNode(color: NSColor(calibratedRed: 0.20, green: 0.15, blue: 0.10, alpha: 0.82),
-                                 size: CGSize(width: size.width - 6, height: 18))
-        foodButton = SKSpriteNode(color: NSColor(calibratedRed: 0.45, green: 0.34, blue: 0.22, alpha: 0.92),
-                                  size: CGSize(width: size.width - 6, height: 20))
         super.init()
         name = "ui.house"
         zPosition = 100
 
-        background.name = "ui.house.background"
+        background.name = "ui.house.toggle"
         addChild(background)
 
-        coinPlate.name = "ui"
-        coinPlate.position = CGPoint(x: size.width / 2, y: coinY)
-        addChild(coinPlate)
+        // 烟囱正上方：快捷食物 + 烟圈（都相对贴图宽度定位，跟随缩放）
+        let chimneyX = background.position.x
+            - background.size.width / 2 + background.size.width * Self.chimneyCenterFraction
+        makeSmokeRings(chimneyX: chimneyX)
 
-        coinLabel.fontSize = 10
-        coinLabel.fontColor = NSColor(calibratedWhite: 0.98, alpha: 1)
-        coinLabel.verticalAlignmentMode = .center
-        coinLabel.horizontalAlignmentMode = .center
-        coinLabel.position = CGPoint(x: size.width / 2, y: coinY)
-        coinLabel.name = "ui"
-        addChild(coinLabel)
-
-        foodButton.name = "ui.quickfood"
-        foodButton.position = CGPoint(x: size.width / 2, y: foodY)
-        addChild(foodButton)
-
-        foodIcon.size = CGSize(width: 12, height: 12)
-        foodIcon.position = CGPoint(x: size.width / 2 - 18, y: foodY)
+        foodIcon.size = CGSize(width: Self.foodIconSize, height: Self.foodIconSize)
+        foodIcon.position = CGPoint(x: chimneyX, y: houseTopY + 10)
         foodIcon.name = "ui.quickfood"
         foodIcon.isHidden = true
         addChild(foodIcon)
 
-        foodLabel.fontSize = 9
-        foodLabel.fontColor = NSColor(calibratedWhite: 0.98, alpha: 1)
-        foodLabel.verticalAlignmentMode = .center
-        foodLabel.horizontalAlignmentMode = .center
-        foodLabel.position = CGPoint(x: size.width / 2 + 4, y: foodY)
-        foodLabel.name = "ui.quickfood"
-        addChild(foodLabel)
+        // 食物贴图缺失时回退 emoji
+        foodFallback.text = "🍲"
+        foodFallback.fontSize = 13
+        foodFallback.verticalAlignmentMode = .center
+        foodFallback.horizontalAlignmentMode = .center
+        foodFallback.position = foodIcon.position
+        foodFallback.name = "ui.quickfood"
+        foodFallback.isHidden = true
+        addChild(foodFallback)
 
-        // 展开按钮给个深色圆底，否则白色小箭头贴在壁纸上很难发现
-        let toggleBack = SKSpriteNode(color: NSColor(calibratedRed: 0.24, green: 0.18, blue: 0.12, alpha: 0.85),
-                                      size: CGSize(width: 20, height: 20))
-        toggleBack.name = "ui.house.toggle"
-        toggleBack.position = CGPoint(x: size.width - 11, y: toggleY)
-        addChild(toggleBack)
-
-        toggleLabel.fontSize = 13
-        toggleLabel.fontColor = NSColor(calibratedWhite: 0.98, alpha: 1)
-        toggleLabel.verticalAlignmentMode = .center
-        toggleLabel.horizontalAlignmentMode = .center
-        toggleLabel.position = CGPoint(x: size.width - 11, y: toggleY)
-        toggleLabel.name = "ui.house.toggle"
-        addChild(toggleLabel)
-
-        menuButtons = makeMenuButtons(houseSize: size)
-        menuButtons.forEach {
-            $0.isHidden = true
-            addChild($0)
-        }
-        setMenuExpanded(false)
+        // 图标轻微上下浮动，像被烟托着
+        let bob = SKAction.repeatForever(.sequence([
+            .moveBy(x: 0, y: 1.5, duration: 0.9),
+            .moveBy(x: 0, y: -1.5, duration: 0.9),
+        ]))
+        [foodIcon, foodFallback].forEach { $0.run(bob) }
     }
 
     required init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func update(wallet: Int, quickFoodName: String, quickFoodID: String) {
-        coinLabel.text = "💰 \(wallet)"
-        foodLabel.text = quickFoodName
+    func update(quickFoodID: String) {
+        guard quickFoodID != currentQuickFoodID else { return }
+        currentQuickFoodID = quickFoodID
         if let texture = SpriteCatalog.food(itemID: quickFoodID) {
             foodIcon.texture = texture
             foodIcon.isHidden = false
-            foodLabel.position = CGPoint(x: houseSize.width / 2 + 6, y: foodY)
+            foodFallback.isHidden = true
         } else {
             foodIcon.isHidden = true
-            foodLabel.position = CGPoint(x: houseSize.width / 2, y: foodY)
+            foodFallback.isHidden = false
         }
     }
 
-    func setMenuExpanded(_ expanded: Bool, autoCollapseAfter seconds: TimeInterval = 5) {
-        isMenuExpanded = expanded
-        toggleLabel.text = expanded ? "◂" : "▸"
-        menuButtons.forEach { $0.isHidden = !expanded }
-        removeAction(forKey: "autoCollapse")
-        guard expanded else { return }
-        run(.sequence([
-            .wait(forDuration: seconds),
-            .run { [weak self] in self?.setMenuExpanded(false) },
-        ]), withKey: "autoCollapse")
-    }
+    /// 两枚烟圈从图标上方交替升起：放大 + 上飘 + 淡出，循环
+    private func makeSmokeRings(chimneyX: CGFloat) {
+        let start = CGPoint(x: chimneyX, y: houseTopY + 22)
+        for (index, radius) in [4.0, 5.0].enumerated() {
+            let ring = SKShapeNode(circleOfRadius: radius)
+            ring.strokeColor = NSColor(calibratedWhite: 1, alpha: 1)
+            ring.fillColor = .clear
+            ring.lineWidth = 1.2
+            ring.glowWidth = 0
+            ring.position = start
+            ring.alpha = 0
+            addChild(ring)
 
-    var menuExpanded: Bool { isMenuExpanded }
-
-    private func makeMenuButtons(houseSize: CGSize) -> [SKNode] {
-        var buttons: [SKNode] = []
-        let items: [(name: String, title: String, icon: String)] = [
-            ("ui.shop", "🛒", "icon_shop"),
-            ("ui.pasture", "🐾", "icon_pasture"),
-            ("ui.settings", "⚙️", "icon_settings"),
-        ]
-        for (index, item) in items.enumerated() {
-            let container = SKNode()
-            container.name = item.name
-            container.position = CGPoint(x: -16 - CGFloat(index) * 26, y: foodY)
-
-            let background = SKSpriteNode(color: NSColor(calibratedRed: 0.24, green: 0.18, blue: 0.12, alpha: 0.85),
-                                          size: CGSize(width: 22, height: 22))
-            background.name = item.name
-            container.addChild(background)
-
-            if let texture = SpriteCatalog.ui(item.icon) {
-                let icon = SKSpriteNode(texture: texture)
-                icon.size = CGSize(width: 14, height: 14)
-                icon.name = item.name
-                container.addChild(icon)
-            } else {
-                let label = SKLabelNode(fontNamed: "AppleColorEmoji")
-                label.text = item.title
-                label.fontSize = 14
-                label.verticalAlignmentMode = .center
-                label.horizontalAlignmentMode = .center
-                label.name = item.name
-                container.addChild(label)
-            }
-
-            buttons.append(container)
+            let startAlpha: CGFloat = 0.4
+            let life: TimeInterval = 1.6
+            let rise = SKAction.group([
+                SKAction.fadeAlpha(to: 0, duration: life),
+                SKAction.scale(to: 1.4, duration: life),
+                SKAction.moveBy(x: 0, y: 7, duration: life),
+            ])
+            let cycle = SKAction.sequence([
+                .run { [weak ring] in
+                    ring?.alpha = startAlpha
+                    ring?.setScale(1)
+                    ring?.position = start
+                },
+                rise,
+            ])
+            // 交错放在 repeat 外层：两环各以 0.8s 相位差、同一 1.6s 周期交替升起
+            ring.run(.sequence([.wait(forDuration: 0.8 * TimeInterval(index)), .repeatForever(cycle)]))
         }
-        return buttons
     }
 }

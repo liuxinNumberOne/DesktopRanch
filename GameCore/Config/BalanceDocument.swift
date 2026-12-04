@@ -21,7 +21,6 @@ struct BalanceDocument: Decodable {
             let stars: Int
             let coinMultiplier: Double
             let purchasable: Bool
-            let breedWeight: Double
         }
 
         let priceBase: Double
@@ -44,7 +43,10 @@ struct BalanceDocument: Decodable {
         let bagPayouts: Int
         let poopEveryMinutes: [Double]
         let movement: String
+        let art: String?
         let pixels: Pixels
+        /// 习性描述文案（详情面板展示用）
+        let habits: String
     }
 
     struct Fullness: Decodable {
@@ -104,22 +106,16 @@ struct BalanceDocument: Decodable {
         let refundPercent: Double
     }
 
-    struct Breeding: Decodable {
-        let durationMinutes: Double
-        let parentFatigueMinutes: Double
-        let consumeItem: String
-        let guaranteeChancePercent: Double
-        let rainbowParentWeightMultiplier: Double
-    }
-
     struct FacilitiesSection: Decodable {
         struct Facility: Decodable {
             let id: String
             let name: String
             let price: Int
             let intervalSeconds: [Double]?
+            let beeCounts: [Int]?
             let maxLevel: Int?
             let feedBelow: Double?
+            let feedPerFoodMax: [Int]?
             let rarePercentPerLevel: Double?
         }
 
@@ -127,11 +123,24 @@ struct BalanceDocument: Decodable {
         let list: [Facility]
     }
 
+    struct DecorationsSection: Decodable {
+        struct Item: Decodable {
+            let id: String
+            let name: String
+            let price: Int
+            let pixels: Int
+        }
+
+        let refundPercent: Double
+        let items: [Item]
+    }
+
     struct Targets: Decodable {
         let firstAdultWithinMinutes: Double
         let buyFoxWithinMinutes: Double
         let alpacaWithinHours: Double
         let slotsAtLeastAfter72h: Int
+        let slotsFullWithinHours: Double
     }
 
     let version: Int
@@ -146,8 +155,8 @@ struct BalanceDocument: Decodable {
     let health: Health
     let offline: Offline
     let release: Release
-    let breeding: Breeding
     let facilities: FacilitiesSection
+    let decorations: DecorationsSection
     let names: [String]
     let targets: Targets
 }

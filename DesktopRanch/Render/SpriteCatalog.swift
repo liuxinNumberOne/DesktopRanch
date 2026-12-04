@@ -8,17 +8,33 @@ enum SpriteCatalog {
     private static let uiAtlas = SKTextureAtlas(named: "ui")
 
     /// 动物贴图：`<species>_<stage>_<action>_<frame>`，如 `rabbit_adult_walk_0`。
+    /// 彩色品质优先取 `_rainbow` 变体（`<base>_rainbow`），缺失时回退普通贴图。
     /// 每种动物一个同名 `.spriteatlas`。
-    static func animal(species: String, stage: String, action: String, frame: Int) -> SKTexture? {
-        let name = "\(species)_\(stage)_\(action)_\(frame)"
-        return texture(named: name, preferredAtlas: atlas(named: species))
+    static func animal(species: String,
+                       stage: String,
+                       action: String,
+                       frame: Int,
+                       smooth: Bool = false,
+                       rainbow: Bool = false) -> SKTexture? {
+        let preferredAtlas = atlas(named: species)
+        let base = "\(species)_\(stage)_\(action)_\(frame)"
+        if rainbow, let texture = texture(named: base + "_rainbow", preferredAtlas: preferredAtlas, smooth: smooth) {
+            return texture
+        }
+        return texture(named: base, preferredAtlas: preferredAtlas, smooth: smooth)
     }
 
     /// 连续帧；缺帧即停。用于 `SKAction.animate`。
-    static func animalFrames(species: String, stage: String, action: String, maxFrames: Int = 8) -> [SKTexture] {
+    static func animalFrames(species: String,
+                             stage: String,
+                             action: String,
+                             maxFrames: Int = 8,
+                             smooth: Bool = false,
+                             rainbow: Bool = false) -> [SKTexture] {
         var frames: [SKTexture] = []
         for i in 0..<maxFrames {
-            guard let tex = animal(species: species, stage: stage, action: action, frame: i) else { break }
+            guard let tex = animal(species: species, stage: stage, action: action,
+                                   frame: i, smooth: smooth, rainbow: rainbow) else { break }
             frames.append(tex)
         }
         return frames
@@ -27,6 +43,11 @@ enum SpriteCatalog {
     /// 通用 UI / 地面物品：`coin`、`food_carrot`、`house`、`lamp` 等。
     static func ui(_ name: String) -> SKTexture? {
         texture(named: name, preferredAtlas: uiAtlas)
+    }
+
+    /// 地面设施图标：`facility_beehive` / `facility_broom` / `facility_cuckoo`
+    static func facility(_ facilityID: String) -> SKTexture? {
+        texture(named: "facility_\(facilityID)", preferredAtlas: uiAtlas)
     }
 
     static func food(itemID: String) -> SKTexture? {
@@ -40,18 +61,24 @@ enum SpriteCatalog {
         return atlas
     }
 
-    private static func texture(named name: String, preferredAtlas: SKTextureAtlas) -> SKTexture? {
-        if let cached = cache[name] { return cached }
+    private static func texture(named name: String,
+                                preferredAtlas: SKTextureAtlas,
+                                smooth: Bool = false) -> SKTexture? {
+        // 同一张图按过滤方式缓存两份，避免平滑素材被像素缓存污染
+        let key = smooth ? name + "#smooth" : name
+        if let cached = cache[key] { return cached }
 
-        if preferredAtlas.textureNames.contains(name) {
-            let texture = PixelScale.nearest(preferredAtlas.textureNamed(name))
-            cache[name] = texture
+        func finish(_ texture: SKTexture) -> SKTexture {
+            texture.filteringMode = smooth ? .linear : .nearest
+            cache[key] = texture
             return texture
         }
 
+        if preferredAtlas.textureNames.contains(name) {
+            return finish(preferredAtlas.textureNamed(name))
+        }
+
         guard NSImage(named: name) != nil else { return nil }
-        let texture = PixelScale.nearest(SKTexture(imageNamed: name))
-        cache[name] = texture
-        return texture
+        return finish(SKTexture(imageNamed: name))
     }
 }

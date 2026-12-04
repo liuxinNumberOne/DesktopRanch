@@ -3,14 +3,48 @@ import Foundation
 /// 游戏规则的唯一入口：状态只能经由 `apply` / `tick` 修改。
 /// GameCore 不自己取时间与随机数，两者都由调用方注入；具体规则按系统分在 `Systems/`。
 public final class GameEngine {
+    /// 旧存档栏位上限高于当前配置时，自动放归超出的动物并记录，供 App 层提示
+    public struct SlotLimitAdjustment: Equatable {
+        public let releasedAnimalIDs: [AnimalID]
+        public let refundedCoins: Int
+    }
+
     public private(set) var config: GameConfig
     public private(set) var state: GameState
+    /// 载入时因栏位上限下调而自动放归的记录；无调整时为 nil
+    public private(set) var slotLimitAdjustment: SlotLimitAdjustment?
     private let random: RandomSource
 
     public init(config: GameConfig, state: GameState, random: RandomSource) {
         self.config = config
         self.state = state
         self.random = random
+        normalizeSlotLimit()
+    }
+
+    /// 存档可能来自栏位上限更高的版本：夹到当前上限，多出的动物从尾部自动放归（保留最早获得的 N 只），
+    /// 返还 50% 计价 + 动物钱袋，并解除食物分配，避免存档里出现"超编"状态。
+    private func normalizeSlotLimit() {
+        let limit = config.maxSlots
+        guard state.unlockedSlots > limit || state.animals.count > limit else { return }
+        state.unlockedSlots = min(state.unlockedSlots, limit)
+        guard state.animals.count > limit else { return }
+
+        var released: [AnimalID] = []
+        var refunded = 0
+        while state.animals.count > limit, let animal = state.animals.popLast() {
+            released.append(animal.id)
+            refunded += releaseRefund(for: animal) + animal.storedCoins
+            for itemIndex in state.groundItems.indices {
+                if case let .food(itemID, assignedTo, _) = state.groundItems[itemIndex].kind,
+                   assignedTo == animal.id {
+                    state.groundItems[itemIndex].kind = .food(itemID: itemID, assignedTo: nil, eatAt: nil)
+                }
+            }
+        }
+        state.wallet += refunded
+        slotLimitAdjustment = SlotLimitAdjustment(releasedAnimalIDs: Array(released.reversed()),
+                                                  refundedCoins: refunded)
     }
 
     // MARK: - 命令
@@ -25,16 +59,32 @@ public final class GameEngine {
             return buySlot()
         case let .setQuickFood(itemID):
             return setQuickFood(itemID: itemID)
+        case .clearQuickFood:
+            return clearQuickFood()
         case let .tapAnimal(animalID):
             return tapAnimal(animalID, now: now)
         case let .dropFood(itemID):
             return dropFood(itemID: itemID, now: now)
+        case let .dropMedicine(itemID):
+            return dropMedicine(itemID: itemID, now: now)
         case let .useMedicine(animalID, itemID):
             return CareSystem.useMedicine(config: config, state: &state, animalID: animalID, itemID: itemID)
+        case let .treatAllSick(itemID):
+            return CareSystem.treatAllSick(config: config, state: &state, itemID: itemID)
         case let .pickUp(itemID):
             return pickUp(itemID: itemID)
         case let .dragStep(animalID):
             return ProductionSystem.dragStep(config: config, state: &state, animalID: animalID, now: now)
+        case let .buyFacility(facilityID):
+            return FacilitySystem.purchase(config: config, state: &state, facilityID: facilityID, now: now)
+        case let .upgradeFacility(facilityID):
+            return FacilitySystem.upgrade(config: config, state: &state, facilityID: facilityID, now: now)
+        case let .buyDecoration(itemID, xPercent):
+            return buyDecoration(itemID: itemID, xPercent: xPercent)
+        case let .removeDecoration(itemID):
+            return removeDecoration(itemID: itemID)
+        case let .moveDecoration(id, xPercent):
+            return moveDecoration(id: id, xPercent: xPercent)
         }
     }
 
@@ -50,10 +100,13 @@ public final class GameEngine {
 
         var events: [GameEvent] = []
         events += FeedingSystem.eatDueFood(config: config, state: &state, now: now)
+        events += CareSystem.takeDueMedicine(config: config, state: &state, now: now)
         events += GrowthSystem.tick(config: config, state: &state, dt: dt)
         events += CareSystem.tick(config: config, state: &state, dt: dt, now: now, random: random)
         events += ProductionSystem.tick(config: config, state: &state, dt: dt, now: now)
+        events += FacilitySystem.tick(config: config, state: &state, now: now, random: random)
         events += FeedingSystem.assignUnassignedFood(config: config, state: &state, now: now)
+        events += CareSystem.assignUnassignedMedicine(config: config, state: &state, now: now)
         return events
     }
 
@@ -122,6 +175,17 @@ public final class GameEngine {
 
     public func unlockedItemIDs(upTo adultsRaised: Int) -> [String] {
         UnlockSystem.unlockedItemIDs(config: config, adultsRaised: adultsRaised)
+    }
+
+    /// 设施当前等级（未购买返回 nil）
+    public func facilityLevel(_ facilityID: String) -> Int? {
+        state.facilities[facilityID]?.level
+    }
+
+    public func facilityUpgradePrice(_ facilityID: String) -> Int? {
+        guard let spec = config.facility(id: facilityID),
+              let level = state.facilities[facilityID]?.level else { return nil }
+        return FacilitySystem.upgradePrice(config: config, spec: spec, currentLevel: level)
     }
 
     public func bagCapacity(for animal: AnimalState) -> Int {
@@ -203,6 +267,45 @@ public final class GameEngine {
         return .success([.walletChanged])
     }
 
+    private func buyDecoration(itemID: String, xPercent: Double) -> Result<[GameEvent], GameError> {
+        guard let decoration = config.decoration(id: itemID) else {
+            return .failure(.unknownDecoration(itemID))
+        }
+        guard state.wallet >= decoration.price else {
+            return .failure(.notEnoughCoins(required: decoration.price, current: state.wallet))
+        }
+
+        state.wallet -= decoration.price
+        let id = DecorationID(state.nextEntityID)
+        state.nextEntityID += 1
+        state.decorations.append(DecorationState(id: id,
+                                                  itemID: itemID,
+                                                  xPercent: min(max(xPercent, 0), 1)))
+        return .success([.walletChanged, .decorationAdded(id)])
+    }
+
+    private func removeDecoration(itemID: String) -> Result<[GameEvent], GameError> {
+        guard let decoration = config.decoration(id: itemID) else {
+            return .failure(.unknownDecoration(itemID))
+        }
+        guard let index = state.decorations.lastIndex(where: { $0.itemID == itemID }) else {
+            return .failure(.decorationNotOwned(itemID))
+        }
+
+        let removed = state.decorations.remove(at: index)
+        let refund = Int((Double(decoration.price) * config.decorations.refundPercent / 100).rounded())
+        state.wallet += refund
+        return .success([.walletChanged, .decorationRemoved(removed.id)])
+    }
+
+    private func moveDecoration(id: DecorationID, xPercent: Double) -> Result<[GameEvent], GameError> {
+        guard let index = state.decorations.firstIndex(where: { $0.id == id }) else {
+            return .failure(.decorationNotFound(id))
+        }
+        state.decorations[index].xPercent = min(max(xPercent, 0), 1)
+        return .success([])
+    }
+
     private func setQuickFood(itemID: String) -> Result<[GameEvent], GameError> {
         guard let item = config.item(id: itemID) else {
             return .failure(.unknownItem(itemID))
@@ -214,6 +317,11 @@ public final class GameEngine {
             return .failure(.itemNotUnlocked(itemID))
         }
         state.quickFoodID = itemID
+        return .success([])
+    }
+
+    private func clearQuickFood() -> Result<[GameEvent], GameError> {
+        state.quickFoodID = ""
         return .success([])
     }
 
@@ -267,6 +375,37 @@ public final class GameEngine {
         return .success(events)
     }
 
+    /// 商店"随机投放"：药品落到地面（位置由表现层随机，存档不记位置），
+    /// 生病动物自动认领并在到点时吃掉恢复健康；无人生病则留在地面等下轮。
+    private func dropMedicine(itemID: String, now: Date) -> Result<[GameEvent], GameError> {
+        guard let item = config.item(id: itemID) else {
+            return .failure(.unknownItem(itemID))
+        }
+        guard item.kind == .medicine else {
+            return .failure(.itemNotMedicine(itemID))
+        }
+        guard item.enabled, isItemUnlocked(item) else {
+            return .failure(.itemNotUnlocked(itemID))
+        }
+        guard state.wallet >= item.price else {
+            return .failure(.notEnoughCoins(required: item.price, current: state.wallet))
+        }
+        guard FeedingSystem.foodCount(in: state) < config.food.groundMax else {
+            return .failure(.foodGroundFull)
+        }
+
+        state.wallet -= item.price
+        let id = GroundItemID(state.nextEntityID)
+        state.nextEntityID += 1
+        state.groundItems.append(GroundItem(id: id,
+                                            kind: .medicine(itemID: itemID, assignedTo: nil, takeAt: nil),
+                                            spawnedAt: now))
+
+        var events: [GameEvent] = [.walletChanged, .groundItemSpawned(id)]
+        events += CareSystem.assignUnassignedMedicine(config: config, state: &state, now: now)
+        return .success(events)
+    }
+
     private func pickUp(itemID: GroundItemID) -> Result<[GameEvent], GameError> {
         guard let index = state.groundItems.firstIndex(where: { $0.id == itemID }) else {
             return .failure(.groundItemNotFound(itemID))
@@ -282,7 +421,7 @@ public final class GameEngine {
         case .poop:
             return CareSystem.cleanPoop(config: config, state: &state, itemID: itemID)
 
-        case .food:
+        case .food, .medicine:
             return .failure(.groundItemNotCollectable(itemID))
         }
     }

@@ -57,10 +57,17 @@ public enum FeedingSystem {
         return events
     }
 
+    /// 地面食物与药品总数（两者共用投放上限 config.food.groundMax）
     public static func foodCount(in state: GameState) -> Int {
-        state.groundItems.reduce(0) { count, item in
-            if case .food = item.kind { return count + 1 }
-            return count
+        var count = 0
+        for item in state.groundItems {
+            switch item.kind {
+            case .food, .medicine:
+                count += 1
+            default:
+                break
+            }
         }
+        return count
     }
 }

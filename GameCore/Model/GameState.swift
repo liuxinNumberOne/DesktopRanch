@@ -10,7 +10,7 @@ public struct GameState: Codable, Equatable {
     public var animals: [AnimalState]
     public var groundItems: [GroundItem]
     public var facilities: [String: FacilityState]
-    public var breeding: BreedingState?
+    public var decorations: [DecorationState]
     public var nextEntityID: UInt64
     public var lastTickAt: Date
 
@@ -22,9 +22,9 @@ public struct GameState: Codable, Equatable {
                 animals: [AnimalState],
                 groundItems: [GroundItem],
                 facilities: [String: FacilityState],
-                breeding: BreedingState?,
                 nextEntityID: UInt64,
-                lastTickAt: Date) {
+                lastTickAt: Date,
+                decorations: [DecorationState] = []) {
         self.wallet = wallet
         self.lifetimeEarned = lifetimeEarned
         self.unlockedSlots = unlockedSlots
@@ -33,9 +33,21 @@ public struct GameState: Codable, Equatable {
         self.animals = animals
         self.groundItems = groundItems
         self.facilities = facilities
-        self.breeding = breeding
+        self.decorations = decorations
         self.nextEntityID = nextEntityID
         self.lastTickAt = lastTickAt
+    }
+}
+
+public struct DecorationState: Codable, Equatable {
+    public let id: DecorationID
+    public let itemID: String
+    public var xPercent: Double
+
+    public init(id: DecorationID, itemID: String, xPercent: Double) {
+        self.id = id
+        self.itemID = itemID
+        self.xPercent = xPercent
     }
 }
 
@@ -52,7 +64,6 @@ public struct AnimalState: Codable, Equatable {
     public var coinRemainder: Double
     public var poopCountdown: Double
     public var petBuffUntil: Date?
-    public var breedFatigueUntil: Date?
 
     public init(id: AnimalID,
                 speciesID: String,
@@ -65,8 +76,7 @@ public struct AnimalState: Codable, Equatable {
                 coinProgress: Double = 0,
                 coinRemainder: Double = 0,
                 poopCountdown: Double = 0,
-                petBuffUntil: Date? = nil,
-                breedFatigueUntil: Date? = nil) {
+                petBuffUntil: Date? = nil) {
         self.id = id
         self.speciesID = speciesID
         self.quality = quality
@@ -79,7 +89,6 @@ public struct AnimalState: Codable, Equatable {
         self.coinRemainder = coinRemainder
         self.poopCountdown = poopCountdown
         self.petBuffUntil = petBuffUntil
-        self.breedFatigueUntil = breedFatigueUntil
     }
 }
 
@@ -88,6 +97,8 @@ public struct GroundItem: Codable, Equatable {
         case coin(value: Int)
         case poop(owner: AnimalID)
         case food(itemID: String, assignedTo: AnimalID?, eatAt: Date?)
+        /// 地面药品：生病动物自动认领，到点吃掉恢复健康（位置由表现层随机）
+        case medicine(itemID: String, assignedTo: AnimalID?, takeAt: Date?)
     }
 
     public let id: GroundItemID
@@ -108,19 +119,5 @@ public struct FacilityState: Codable, Equatable {
     public init(level: Int, nextActionAt: Date? = nil) {
         self.level = level
         self.nextActionAt = nextActionAt
-    }
-}
-
-public struct BreedingState: Codable, Equatable {
-    public var parentA: AnimalID
-    public var parentB: AnimalID
-    public var childSpeciesID: String
-    public var finishAt: Date
-
-    public init(parentA: AnimalID, parentB: AnimalID, childSpeciesID: String, finishAt: Date) {
-        self.parentA = parentA
-        self.parentB = parentB
-        self.childSpeciesID = childSpeciesID
-        self.finishAt = finishAt
     }
 }

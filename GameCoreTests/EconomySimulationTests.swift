@@ -29,6 +29,41 @@ final class EconomySimulationTests: XCTestCase {
 
     // MARK: - 机器人
 
+    /// 节奏目标 targets.slotsFullWithinHours：贪心机器人（10s 步长）应在时限内升满全部栏位。
+    /// 升级策略含"放归最便宜、买入最贵"的换血（与真实玩家行为一致）。
+    func testFullExpansionWithinTargetHours() throws {
+        let config = try EngineTestSupport.config()
+        let start = EngineTestSupport.now
+        var state = try NewGameFactory.make(config: config, now: start, random: SeededRandom(seed: 42))
+        state.wallet = 100
+        let engine = GameEngine(config: config, state: state, random: SeededRandom(seed: 42))
+
+        var fullExpansionAt: TimeInterval?
+        let targetSeconds = config.targets.slotsFullWithinHours * 3600
+        let stepSeconds = 10
+        let maxSeconds = targetSeconds * 1.5   // 允许超时到 1.5 倍，只为输出实际满栏时间
+
+        for step in 1...Int(maxSeconds / Double(stepSeconds)) {
+            let now = start.addingTimeInterval(TimeInterval(step * stepSeconds))
+            _ = engine.tick(now: now)
+            collectAndPickUp(engine, now: now)
+            feedCheapestIfNeeded(engine, now: now)
+            buyIfPossible(engine, now: now)
+
+            if fullExpansionAt == nil, engine.state.unlockedSlots >= engine.config.maxSlots {
+                fullExpansionAt = now.timeIntervalSince(start)
+                break
+            }
+        }
+
+        let actual = try XCTUnwrap(fullExpansionAt,
+                                   "\(config.targets.slotsFullWithinHours) 小时内没有升满 \(engine.config.maxSlots) 个栏位")
+        let actualHours = actual / 3600
+        XCTAssertLessThanOrEqual(actualHours,
+                                 config.targets.slotsFullWithinHours,
+                                 String(format: "升满栏位用了 %.1f 小时，目标 %.0f 小时", actualHours, config.targets.slotsFullWithinHours))
+    }
+
     private func simulate(minutes: Double, config: GameConfig) throws -> Result {
         let start = EngineTestSupport.now
         var state = try NewGameFactory.make(config: config, now: start, random: SeededRandom(seed: 42))
@@ -81,7 +116,7 @@ final class EconomySimulationTests: XCTestCase {
             switch item.kind {
             case .coin, .poop:
                 _ = engine.apply(.pickUp(itemID), now: now)
-            case .food:
+            case .food, .medicine:
                 continue
             }
         }
@@ -107,8 +142,23 @@ final class EconomySimulationTests: XCTestCase {
 
     private func buyIfPossible(_ engine: GameEngine, now: Date) {
         if engine.state.animals.count >= engine.state.unlockedSlots {
+            // 栏位满：优先扩建；买不起栏位但资金充裕（≥3 倍最贵动物价）时，
+            // 放归最便宜的动物、买入最贵的完成种群升级——否则早期兔群永久占栏，
+            // 产出锁死在低端，与真实玩家的"换血"行为不符。
             if let price = engine.nextSlotPrice, engine.state.wallet >= price {
                 _ = engine.apply(.buySlot, now: now)
+                return
+            }
+            let bestPrice = engine.availableAnimals
+                .compactMap { engine.price(speciesID: $0.id, quality: .common) }
+                .max() ?? 0
+            if bestPrice > 0, engine.state.wallet >= bestPrice * 3,
+               let cheapest = engine.state.animals.min(by: {
+                   (engine.price(speciesID: $0.speciesID, quality: $0.quality) ?? 0)
+                       < (engine.price(speciesID: $1.speciesID, quality: $1.quality) ?? 0)
+               }),
+               (engine.price(speciesID: cheapest.speciesID, quality: cheapest.quality) ?? 0) < bestPrice {
+                _ = engine.apply(.release(cheapest.id), now: now)
             }
             return
         }

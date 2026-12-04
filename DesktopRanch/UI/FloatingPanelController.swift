@@ -2,26 +2,29 @@ import AppKit
 import GameCore
 
 /// AppKit 浮动面板的统一入口（ARCHITECTURE 7.2）：
-/// - 同一时间只开一个面板；
+/// - 一个屏幕居中的统一弹窗，标题栏下分 牧场 / 商店 / 设置 三个 tab，默认牧场；
+/// - tab 内容控制器懒建缓存，切换不重建（保留各自的选中态）；
 /// - 非激活 NSPanel，点击面板本身不会激活 App；
-/// - 关闭方式：面板关闭按钮、Esc、点击面板外；
-/// - 底边贴牧场条上沿、水平靠屏幕右侧，约 360×280pt。
+/// - 关闭方式：右上角关闭按钮、Esc——只主动关闭才消失（点击面板外不再自动关）；
+/// - 欢迎回来是覆盖式内容，不占 tab。
 ///
 /// Render 只通过 `GameSession.onUIRequest` 发 `GameUIRequest`，与 UI 互不引用；
 /// App/ 组合根只需创建本类并把 `handle` 接到 `session.onUIRequest`。
 final class FloatingPanelController {
-    private static let panelSize = NSSize(width: 360, height: 280)
-    private static let rightInset: CGFloat = 12
+    private static let panelSize = NSSize(width: 1000, height: 500)
+    private static let tabTitles = ["牧场", "商店", "设置"]
 
     private let session: GameSession
     private var panel: FloatingPanel?
     private var chrome: FloatingPanelChrome?
     private var content: PanelContentViewController?
+    /// 三个 tab 的内容控制器：面板存活期间懒建复用，关闭弹窗时整体丢弃
+    private var tabControllers: [PanelContentViewController] = []
+    /// 上次停留的 tab：点小屋开关弹窗时恢复（关了再开也记住）
+    private var lastTabIndex = 0
     /// `GameSession.onStateChanged` 是单值回调：面板打开期间在原有回调上串一层刷新，
     /// 关闭时恢复，避免覆盖 App/ 或其他表现层的监听。
     private var previousOnStateChanged: ((GameState) -> Void)?
-    private var localMouseMonitor: Any?
-    private var globalMouseMonitor: Any?
     private var keyMonitor: Any?
     private var screenObserver: NSObjectProtocol?
 
@@ -40,27 +43,37 @@ final class FloatingPanelController {
     func handle(_ request: GameUIRequest) {
         switch request {
         case .showShop:
-            present(title: "商店", controller: ShopViewController(session: session))
+            open(tab: 1)
 
         case let .showPasture(selecting: animalID):
-            // 牧场面板已经开着时只切换选中项，不重建面板（右键另一只动物时会走这里）。
-            if let pasture = content as? PastureViewController {
+            open(tab: 0)
+            if let pasture = tabControllers.first as? PastureViewController {
                 pasture.select(animalID: animalID)
-                pasture.refresh()
-                return
+                refresh()
             }
-            let pasture = PastureViewController(session: session)
-            pasture.select(animalID: animalID)
-            present(title: "牧场", controller: pasture)
 
         case .showSettings:
-            present(title: "设置", controller: SettingsViewController(session: session))
+            open(tab: 2)
+
+        case .togglePanel:
+            toggle()
 
         case let .welcomeBack(summary):
+            ensurePanel()
             let controller = WelcomeBackViewController(session: session, summary: summary) { [weak self] in
                 self?.close()
             }
-            present(title: "欢迎回来", controller: controller)
+            show(controller: controller)
+            chrome?.setTabSelection(-1, title: "欢迎回来")
+        }
+    }
+
+    /// 点小屋的开关语义：可见即关，否则开在上次停留的 tab
+    func toggle() {
+        if isVisible {
+            close()
+        } else {
+            open(tab: lastTabIndex)
         }
     }
 
@@ -69,8 +82,12 @@ final class FloatingPanelController {
         restoreStateObserver()
         removeEventMonitors()
         removeScreenObserver()
+        for controller in tabControllers {
+            controller.view.removeFromSuperview()
+        }
         content?.view.removeFromSuperview()
         content = nil
+        tabControllers = []
         chrome = nil
         panel?.orderOut(nil)
         panel = nil
@@ -78,14 +95,27 @@ final class FloatingPanelController {
 
     // MARK: - 展示
 
-    private func present(title: String, controller: PanelContentViewController) {
+    /// 打开统一弹窗并切到指定 tab（0 牧场 / 1 商店 / 2 设置）
+    private func open(tab index: Int) {
+        ensurePanel()
+        lastTabIndex = index
+        if tabControllers.isEmpty {
+            tabControllers = [
+                PastureViewController(session: session),
+                ShopViewController(session: session),
+                SettingsViewController(session: session),
+            ]
+        }
+        show(controller: tabControllers[index])
+        chrome?.setTabSelection(index, title: Self.tabTitles[index])
+    }
+
+    private func show(controller: PanelContentViewController) {
         ensurePanel()
         guard let panel, let chrome else { return }
 
         content?.view.removeFromSuperview()
-        content = nil
 
-        chrome.setTitle(title)
         controller.view.translatesAutoresizingMaskIntoConstraints = false
         chrome.bodyView.addSubview(controller.view)
         NSLayoutConstraint.activate([
@@ -109,6 +139,12 @@ final class FloatingPanelController {
         let chrome = FloatingPanelChrome(frame: NSRect(origin: .zero, size: rect.size))
         chrome.autoresizingMask = [.width, .height]
         chrome.onClose = { [weak self] in self?.close() }
+        chrome.onTabSelected = { [weak self] index in
+            guard let self, self.tabControllers.indices.contains(index) else { return }
+            self.lastTabIndex = index
+            self.show(controller: self.tabControllers[index])
+            self.chrome?.setTabSelection(index, title: Self.tabTitles[index])
+        }
 
         panel.contentView = chrome
         self.panel = panel
@@ -127,12 +163,11 @@ final class FloatingPanelController {
     private static func panelRect() -> NSRect {
         let size = panelSize
         guard let screen = ScreenLayout.targetScreen else {
-            return NSRect(x: 720, y: ScreenLayout.stripHeight, width: size.width, height: size.height)
+            return NSRect(x: 320, y: 200, width: size.width, height: size.height)
         }
         let visible = screen.visibleFrame
-        // 底边贴牧场条上沿；水平靠右，和牧场条右侧小屋对齐。
-        let x = max(visible.minX + 8, visible.maxX - size.width - rightInset)
-        let y = min(visible.minY + ScreenLayout.stripHeight, visible.maxY - size.height)
+        let x = visible.minX + (visible.width - size.width) / 2
+        let y = visible.minY + (visible.height - size.height) / 2
         return NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height)
     }
 
@@ -158,17 +193,7 @@ final class FloatingPanelController {
     // MARK: - 关闭时机
 
     private func installEventMonitors() {
-        let outsideMask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-
-        // 应用内（牧场条、菜单栏）的点击用本地监听，其他 App 的点击用全局监听。
-        // 全局监听只收鼠标事件，不需要辅助功能权限。
-        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: outsideMask) { [weak self] event in
-            self?.closeIfClickOutsidePanel()
-            return event
-        }
-        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: outsideMask) { [weak self] _ in
-            self?.closeIfClickOutsidePanel()
-        }
+        // 只保留 Esc 关闭：弹窗常驻，点击面板外不再自动关（右上角 X 主动关闭）。
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.keyCode == 53, self.panel?.isVisible == true else { return event }
             self.close()
@@ -177,24 +202,9 @@ final class FloatingPanelController {
     }
 
     private func removeEventMonitors() {
-        if let monitor = localMouseMonitor {
-            NSEvent.removeMonitor(monitor)
-            localMouseMonitor = nil
-        }
-        if let monitor = globalMouseMonitor {
-            NSEvent.removeMonitor(monitor)
-            globalMouseMonitor = nil
-        }
         if let monitor = keyMonitor {
             NSEvent.removeMonitor(monitor)
             keyMonitor = nil
-        }
-    }
-
-    private func closeIfClickOutsidePanel() {
-        guard let panel, panel.isVisible else { return }
-        if !panel.frame.contains(NSEvent.mouseLocation) {
-            close()
         }
     }
 
@@ -220,26 +230,30 @@ final class FloatingPanelController {
 
 // MARK: - 面板窗口
 
-/// 非激活面板：能拿键盘焦点（Esc 关闭）但不激活 App。
-private final class FloatingPanel: NSPanel {
-    var onCancel: (() -> Void)?
+    /// 非激活面板：能拿键盘焦点（Esc 关闭）但不激活 App。
+    private final class FloatingPanel: NSPanel {
+        var onCancel: (() -> Void)?
 
-    init(contentRect: NSRect) {
-        super.init(contentRect: contentRect,
-                   styleMask: [.borderless, .nonactivatingPanel],
-                   backing: .buffered,
-                   defer: false)
-        isFloatingPanel = true
-        level = .statusBar
-        backgroundColor = .clear
-        isOpaque = false
-        hasShadow = true
-        hidesOnDeactivate = false
-        animationBehavior = .none
-        isMovableByWindowBackground = false
-        becomesKeyOnlyIfNeeded = false
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-    }
+        init(contentRect: NSRect) {
+            super.init(contentRect: contentRect,
+                       styleMask: [.borderless, .nonactivatingPanel],
+                       backing: .buffered,
+                       defer: false)
+            isFloatingPanel = true
+            level = .statusBar
+            backgroundColor = .clear
+            isOpaque = false
+            hasShadow = true
+            hidesOnDeactivate = false
+            animationBehavior = .none
+            // 按住窗口空白处（非控件区）即可拖动位置；每次打开仍默认居中
+            isMovableByWindowBackground = true
+            becomesKeyOnlyIfNeeded = false
+            collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+            // 弹窗尺寸锁死：内容约束（如长文案的单行固有宽度）不得撑大窗口
+            contentMinSize = contentRect.size
+            contentMaxSize = contentRect.size
+        }
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
@@ -255,7 +269,7 @@ private final class FloatingPanel: NSPanel {
 
 // MARK: - 面板外框
 
-/// 自绘标题栏 + 关闭按钮 + 内容区。面板无系统标题栏，标题与关闭按钮都在这里。
+/// 自绘标题栏 + tab 分段 + 关闭按钮 + 内容区。面板无系统标题栏，标题/关闭/tab 都在这里。
 private final class FloatingPanelChrome: NSView {
     let bodyView = NSView()
     private let headerView = NSView()
@@ -264,7 +278,12 @@ private final class FloatingPanelChrome: NSView {
                                             color: UIStyle.secondaryText,
                                             alignment: .right)
     private let closeButton = ActionButton(title: "")
+    private let tabSegment = NSSegmentedControl(labels: ["牧场", "商店", "设置"],
+                                                trackingMode: .selectOne,
+                                                target: nil,
+                                                action: nil)
     var onClose: (() -> Void)?
+    var onTabSelected: ((Int) -> Void)?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -285,6 +304,13 @@ private final class FloatingPanelChrome: NSView {
         separator.layer?.backgroundColor = UIStyle.separator.cgColor
         separator.translatesAutoresizingMaskIntoConstraints = false
         addSubview(separator)
+
+        tabSegment.segmentStyle = .rounded
+        tabSegment.font = .systemFont(ofSize: 11.5)
+        tabSegment.target = self
+        tabSegment.action = #selector(tabChanged)
+        tabSegment.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(tabSegment)
 
         bodyView.wantsLayer = true
         bodyView.layer?.backgroundColor = UIStyle.bodyBackground.cgColor
@@ -331,7 +357,12 @@ private final class FloatingPanelChrome: NSView {
             separator.trailingAnchor.constraint(equalTo: trailingAnchor),
             separator.heightAnchor.constraint(equalToConstant: 1),
 
-            bodyView.topAnchor.constraint(equalTo: separator.bottomAnchor),
+            tabSegment.centerXAnchor.constraint(equalTo: centerXAnchor),
+            tabSegment.topAnchor.constraint(equalTo: separator.bottomAnchor, constant: 6),
+            tabSegment.bottomAnchor.constraint(lessThanOrEqualTo: bodyView.topAnchor, constant: -6),
+            tabSegment.heightAnchor.constraint(equalToConstant: 22),
+
+            bodyView.topAnchor.constraint(equalTo: separator.bottomAnchor, constant: 34),
             bodyView.leadingAnchor.constraint(equalTo: leadingAnchor),
             bodyView.trailingAnchor.constraint(equalTo: trailingAnchor),
             bodyView.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -343,6 +374,19 @@ private final class FloatingPanelChrome: NSView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    @objc private func tabChanged() {
+        onTabSelected?(tabSegment.selectedSegment)
+    }
+
+    /// index < 0 表示无 tab 选中（欢迎回来覆盖态）
+    func setTabSelection(_ index: Int, title: String) {
+        tabSegment.isHidden = index < 0
+        if index >= 0 {
+            tabSegment.selectedSegment = index
+        }
+        setTitle(title)
     }
 
     func setTitle(_ title: String) {

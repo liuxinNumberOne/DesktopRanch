@@ -11,8 +11,7 @@ enum ConfigMapper {
                                    name: tier.name,
                                    stars: tier.stars,
                                    coinMultiplier: tier.coinMultiplier,
-                                   purchasable: tier.purchasable,
-                                   breedWeight: tier.breedWeight)
+                                   purchasable: tier.purchasable)
         }
 
         let animals = try document.animals.map { animal -> GameConfig.Animal in
@@ -34,8 +33,10 @@ enum ConfigMapper {
                                      bagPayouts: animal.bagPayouts,
                                      poopIntervalSeconds: (animal.poopEveryMinutes[0] * 60)...(animal.poopEveryMinutes[1] * 60),
                                      movement: movement,
+                                     artStyle: GameConfig.Animal.ArtStyle(rawValue: animal.art ?? "pixel") ?? .pixel,
                                      adultPixels: animal.pixels.adult,
-                                     babyPixels: animal.pixels.baby)
+                                     babyPixels: animal.pixels.baby,
+                                     habits: animal.habits)
         }
 
         let items = try document.items.map { item -> GameConfig.Item in
@@ -57,9 +58,18 @@ enum ConfigMapper {
                                            name: facility.name,
                                            price: facility.price,
                                            intervalSeconds: facility.intervalSeconds ?? [],
+                                           beeCounts: facility.beeCounts,
                                            maxLevel: facility.maxLevel,
                                            feedBelow: facility.feedBelow,
+                                           feedPerFoodMax: facility.feedPerFoodMax,
                                            rarePercentPerLevel: facility.rarePercentPerLevel)
+        }
+
+        let decorations = document.decorations.items.map { item in
+            GameConfig.Decoration(id: item.id,
+                                  name: item.name,
+                                  price: item.price,
+                                  pixels: item.pixels)
         }
 
         return GameConfig(
@@ -100,18 +110,16 @@ enum ConfigMapper {
                                         coinEfficiency: document.offline.coinEfficiency,
                                         maxSeconds: document.offline.maxHours * 3600),
             release: GameConfig.Release(refundPercent: document.release.refundPercent),
-            breeding: GameConfig.Breeding(durationSeconds: document.breeding.durationMinutes * 60,
-                                          parentFatigueSeconds: document.breeding.parentFatigueMinutes * 60,
-                                          consumeItemID: document.breeding.consumeItem,
-                                          guaranteeChancePercent: document.breeding.guaranteeChancePercent,
-                                          rainbowParentWeightMultiplier: document.breeding.rainbowParentWeightMultiplier),
             facilities: GameConfig.Facilities(upgradePriceMultiplier: document.facilities.upgradePriceMultiplier,
                                               list: facilities),
+            decorations: GameConfig.Decorations(refundPercent: document.decorations.refundPercent,
+                                                 list: decorations),
             names: document.names,
             targets: GameConfig.Targets(firstAdultWithinMinutes: document.targets.firstAdultWithinMinutes,
                                         buyFoxWithinMinutes: document.targets.buyFoxWithinMinutes,
                                         alpacaWithinHours: document.targets.alpacaWithinHours,
-                                        slotsAtLeastAfter72h: document.targets.slotsAtLeastAfter72h)
+                                        slotsAtLeastAfter72h: document.targets.slotsAtLeastAfter72h,
+                                        slotsFullWithinHours: document.targets.slotsFullWithinHours)
         )
     }
 }

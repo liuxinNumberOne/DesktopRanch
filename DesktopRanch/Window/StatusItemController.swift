@@ -40,8 +40,8 @@ final class StatusItemController: NSObject {
         submenu.addItem(makeItem(title: "打开商店", action: #selector(debugOpenShop)))
         submenu.addItem(makeItem(title: "打开牧场面板", action: #selector(debugOpenPasture)))
         submenu.addItem(.separator())
-        submenu.addItem(makeItem(title: "+1000 金币", action: #selector(debugAddCoins)))
-        submenu.addItem(makeItem(title: "模拟离线 2 小时", action: #selector(debugSimulateOffline)))
+        submenu.addItem(makeItem(title: "+100,000,000 金币", action: #selector(debugAddCoins)))
+        submenu.addItem(makeItem(title: "模拟离线 24 小时", action: #selector(debugSimulateOffline)))
         submenu.addItem(makeItem(title: "重新加载配置", action: #selector(debugReloadConfig)))
         submenu.addItem(makeItem(title: "打开存档目录", action: #selector(debugOpenSaveDirectory)))
         submenu.addItem(.separator())
@@ -59,11 +59,11 @@ final class StatusItemController: NSObject {
     }
 
     @objc private func debugAddCoins() {
-        session.debugAddCoins(1000)
+        session.debugAddCoins(100_000_000)
     }
 
     @objc private func debugSimulateOffline() {
-        session.debugSimulateOffline(hours: 2)
+        session.debugSimulateOffline(hours: 24)
     }
 
     @objc private func debugReloadConfig() {
